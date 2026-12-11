@@ -107,7 +107,8 @@ export interface AudioSystem {
   getAudioState: () => AudioSnapshot;
   startMusic: () => void;
   stopMusic: () => void;
-  dispose: () => void;
+  /** Resolves once close() settles; never rejects. */
+  dispose: () => Promise<void>;
   subscribe: (listener: (snapshot: AudioSnapshot) => void) => () => void;
 }
 
@@ -842,18 +843,21 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
     }
   }
 
-  function dispose(): void {
+  async function dispose(): Promise<void> {
+    if (disposed) return;
     // Clear before stopMusic() notifies: that notification is the last
     // snapshot subscribers receive before listeners are cleared.
     unlockPending = false;
     stopMusic();
     disposed = true;
-    try {
-      ctx?.close?.();
-    } catch {
-      // Ignore close failures.
-    }
     listeners.clear();
+    try {
+      await ctx?.close?.();
+    } catch {
+      // Ignore close failures, synchronous or asynchronous: dispose
+      // never rejects, so fire-and-forget callers cannot leak an
+      // unhandled rejection.
+    }
   }
 
   function subscribe(listener: (snapshot: AudioSnapshot) => void): () => void {
