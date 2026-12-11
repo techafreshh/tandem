@@ -1,3 +1,8 @@
+import {
+  createAudioSystem,
+  mountAudioControls,
+  type AudioSnapshot,
+} from "./audio/audio";
 import { TUNING } from "./config/tuning";
 import {
   attachKeyboard,
@@ -40,6 +45,7 @@ import { mountResults } from "./ui/results";
 
 declare global {
   interface Window {
+    __tandemAudioEvents: string[];
     __tandem: {
       getState: () => BodyState & {
         simSteps: number;
@@ -63,6 +69,17 @@ declare global {
         paused: boolean;
         runTime: number;
         stars: number;
+        audioMuted: boolean;
+        muted: boolean;
+        audioVolume: number;
+        volume: number;
+        masterGain: number;
+        musicPlaying: boolean;
+        musicState: AudioSnapshot["musicState"];
+        audioUnlocked: boolean;
+        unlocked: boolean;
+        audioEvents: string[];
+        audio: AudioSnapshot;
       } & WorldSnapshot;
       getRenderState: () => {
         blobScaleX: number;
@@ -87,6 +104,11 @@ declare global {
       getSprings: () => WorldSnapshot["springs"];
       getCheckpoints: () => WorldSnapshot["checkpoints"];
       getCannons: () => WorldSnapshot["cannons"];
+      getAudioState: () => AudioSnapshot;
+      toggleMute: () => boolean;
+      setMuted: (muted: boolean) => void;
+      setVolume: (volume: number) => void;
+      unlockAudio: () => void;
     };
   }
 }
@@ -116,6 +138,11 @@ const pause = mountPause({
   onQuit: () => resetRun(),
 });
 const results = mountResults({ onPlayAgain: () => resetRun() });
+
+// Audio constructs no context until the first gesture (unlock below).
+const audio = createAudioSystem();
+window.__tandemAudioEvents = audio.events;
+mountAudioControls(audio);
 
 function closePause(): void {
   mode = "room";
@@ -168,13 +195,22 @@ function rebuildRoleSources(): void {
 
 attachKeyboard(window, keyboard, {
   onPauseToggle: handlePauseToggle,
-  onFirstKey: () => lobby.dismissPressToPlay(),
+  onMuteToggle: () => {
+    audio.unlock();
+    audio.toggleMute();
+  },
+  onFirstKey: () => {
+    lobby.dismissPressToPlay();
+    audio.unlock();
+  },
   onClaim: (role) => {
     claimRole(assignments, role);
     rebuildRoleSources();
     lobby.update(assignments);
   },
 });
+
+window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
 
 function renderFields() {
   return {
@@ -207,6 +243,7 @@ function teleportBody(x: number, y: number): void {
 window.__tandem = {
   getState: () => {
     const snapshot = worldSnapshot(world);
+    const audioState = audio.getState();
     return {
     ...state,
     ...snapshot,
@@ -224,6 +261,17 @@ window.__tandem = {
     paused: mode === "paused",
     runTime: runTimeSeconds,
     stars: starsCollected,
+    audioMuted: audioState.muted,
+    muted: audioState.muted,
+    audioVolume: audioState.volume,
+    volume: audioState.volume,
+    masterGain: audioState.masterGain,
+    musicPlaying: audioState.musicPlaying,
+    musicState: audioState.musicState,
+    audioUnlocked: audioState.unlocked,
+    unlocked: audioState.unlocked,
+    audioEvents: audio.events,
+    audio: audioState,
     };
   },
   getRenderState: () => ({
@@ -244,6 +292,11 @@ window.__tandem = {
   getSprings: () => worldSnapshot(world).springs,
   getCheckpoints: () => worldSnapshot(world).checkpoints,
   getCannons: () => worldSnapshot(world).cannons,
+  getAudioState: () => audio.getState(),
+  toggleMute: () => audio.toggleMute(),
+  setMuted: (muted: boolean) => audio.setMuted(muted),
+  setVolume: (volume: number) => audio.setVolume(volume),
+  unlockAudio: () => audio.unlock(),
 };
 
 let lastTime = performance.now();
@@ -272,7 +325,10 @@ function animate(now: number): void {
         input = { ...frameInput, jumpPressed: false };
       }
       const events = stepWorld(world, state, input, TUNING.SIM_DT);
-      for (const event of events) toys.handleEvent(event);
+      for (const event of events) {
+        toys.handleEvent(event);
+        audio.handleWorldEvent(event);
+      }
       accumulator -= TUNING.SIM_DT;
     }
 

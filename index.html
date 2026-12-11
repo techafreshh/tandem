@@ -174,6 +174,46 @@
         opacity: 0.45;
         cursor: default;
       }
+      #audio-controls {
+        top: 16px;
+        right: 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        box-sizing: border-box;
+        background: #fff8e7;
+        border: 3px solid #26221c;
+        border-radius: 10px;
+        pointer-events: auto;
+        z-index: 5;
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+      }
+      #audio-mute {
+        padding: 6px 10px;
+        font: inherit;
+        letter-spacing: 0.06em;
+        color: #26221c;
+        background: #fff3d6;
+        border: 3px solid #26221c;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      #audio-mute:focus-visible {
+        outline: 3px solid #29b6f6;
+        outline-offset: 2px;
+      }
+      #audio-volume {
+        width: 110px;
+        accent-color: #ff2e88;
+        cursor: pointer;
+      }
+      #audio-volume:focus-visible {
+        outline: 3px solid #29b6f6;
+        outline-offset: 2px;
+      }
     </style>
   </head>
   <body>
@@ -187,6 +227,11 @@
     <div class="overlay cabinet cabinet-hop-wrap">
       <div id="cabinet-hop" class="cabinet-status">BOT — HOP</div>
       <div class="cabinet-hint">SPACE</div>
+    </div>
+    <div id="audio-controls" class="overlay">
+      <button type="button" id="audio-mute" aria-pressed="false">Mute</button>
+      <label for="audio-volume">Volume</label>
+      <input id="audio-volume" type="range" min="0" max="100" value="80" />
     </div>
     <div id="solo-both" class="overlay" hidden>SOLO BOTH ROLES</div>
     <div id="hud-steer" class="overlay hud">BOT = STEER</div>
