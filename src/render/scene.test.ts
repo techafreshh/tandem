@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { TUNING } from "../config/tuning";
+import { ROOM_DEFS } from "../rooms/roomDefs";
 import {
   createLeaderCameraState,
   disposeGroup,
@@ -117,6 +118,17 @@ describe("fitCamera", () => {
     const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
     fitCamera(camera, 1280, 720, TUNING.VERSUS_VIEW_WIDTH);
     expect(camera.right - camera.left).toBeCloseTo(TUNING.VERSUS_VIEW_WIDTH);
+  });
+
+  it("keeps every campaign door inside the 1280x720 top edge (#43)", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    fitCamera(camera, 1280, 720);
+    expect(camera.top).toBeCloseTo(5.5);
+    for (const room of ROOM_DEFS) {
+      expect(room.door.maxY, `${room.name} door top`).toBeLessThan(camera.top);
+      expect(camera.top - room.door.maxY).toBeGreaterThanOrEqual(0.09);
+    }
+    expect(ROOM_DEFS[9].door.maxY).toBeCloseTo(5.4);
   });
 
   it("keeps width framed and follows aspect at 800x600", () => {
