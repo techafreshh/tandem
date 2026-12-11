@@ -1,6 +1,7 @@
 import { CAMPAIGN_ROOMS, type CampaignRoomDef } from "../rooms/roomDefs";
 import type { SaveV1 } from "../save/save";
 import { formatRunTime } from "./hud";
+import type { GameMode } from "./pause";
 
 export interface MapTile {
   roomIndex: number;
@@ -20,6 +21,17 @@ export interface CampaignMap {
   show: (save: SaveV1) => void;
   hide: () => void;
   isOpen: () => boolean;
+  setOpenButtonVisible: (visible: boolean) => void;
+}
+
+/**
+ * Lobby/map-only visibility for the "Campaign map" button (#38):
+ * visible on the map screen, or in room mode before any run has
+ * started (the lobby shares "room" mode); hidden in pause,
+ * results, and in-run play.
+ */
+export function isMapOpenVisible(mode: GameMode, inLobby: boolean): boolean {
+  return mode === "map" || (mode === "room" && inLobby);
 }
 
 function clampStars(value: unknown): number {
@@ -78,26 +90,33 @@ export function tileAriaLabel(tile: MapTile): string {
   return tile.locked ? `${base}, locked` : base;
 }
 
-function requiredElement(id: string): HTMLElement {
-  const element = document.getElementById(id);
+function requiredElement(doc: Document, id: string): HTMLElement {
+  const element = doc.getElementById(id);
   if (!element) throw new Error(`map element missing: #${id}`);
   return element;
 }
 
-function textSpan(className: string, text: string): HTMLSpanElement {
-  const span = document.createElement("span");
+function textSpan(doc: Document, className: string, text: string): HTMLSpanElement {
+  const span = doc.createElement("span");
   span.className = className;
   span.textContent = text;
   return span;
 }
 
 /** Wires the campaign map panel and the lobby "Campaign map" button. */
-export function mountMap(callbacks: MapCallbacks): CampaignMap {
-  const panel = requiredElement("campaign-map");
-  const tilesContainer = requiredElement("campaign-map-tiles");
-  const openButton = requiredElement("map-open");
+export function mountMap(
+  callbacks: MapCallbacks,
+  doc: Document = document,
+): CampaignMap {
+  const panel = requiredElement(doc, "campaign-map");
+  const tilesContainer = requiredElement(doc, "campaign-map-tiles");
+  const openButton = requiredElement(doc, "map-open");
 
-  openButton.addEventListener("click", () => callbacks.onOpenMap());
+  openButton.addEventListener("click", () => {
+    // A hidden button must not discard a run via a stale/programmatic click (#38).
+    if (openButton.hasAttribute("hidden")) return;
+    callbacks.onOpenMap();
+  });
 
   let open = false;
 
@@ -108,7 +127,7 @@ export function mountMap(callbacks: MapCallbacks): CampaignMap {
       let firstUnlocked: HTMLButtonElement | null = null;
 
       for (const tile of tiles) {
-        const button = document.createElement("button");
+        const button = doc.createElement("button");
         button.type = "button";
         button.className = tile.locked ? "map-tile is-locked" : "map-tile";
         button.dataset.roomIndex = String(tile.roomIndex);
@@ -116,16 +135,16 @@ export function mountMap(callbacks: MapCallbacks): CampaignMap {
         if (tile.locked) button.disabled = true;
 
         const parts: Array<HTMLSpanElement> = [
-          textSpan("map-tile-number", String(tile.roomNumber)),
-          textSpan("map-tile-name", tile.name),
-          textSpan("map-tile-stars", starGlyphs(tile.stars)),
-          textSpan("map-tile-time", formatBestTime(tile.bestTime)),
+          textSpan(doc, "map-tile-number", String(tile.roomNumber)),
+          textSpan(doc, "map-tile-name", tile.name),
+          textSpan(doc, "map-tile-stars", starGlyphs(tile.stars)),
+          textSpan(doc, "map-tile-time", formatBestTime(tile.bestTime)),
         ];
         if (tile.locked) {
-          parts.push(textSpan("map-tile-lock", "🔒 LOCKED"));
+          parts.push(textSpan(doc, "map-tile-lock", "🔒 LOCKED"));
         }
         parts.forEach((span, index) => {
-          if (index > 0) button.appendChild(document.createTextNode(" "));
+          if (index > 0) button.appendChild(doc.createTextNode(" "));
           button.appendChild(span);
         });
 
@@ -146,10 +165,22 @@ export function mountMap(callbacks: MapCallbacks): CampaignMap {
       open = false;
       panel.setAttribute("hidden", "");
       // A hidden focused button would swallow a later Space jump press.
-      if (panel.contains(document.activeElement)) {
-        (document.activeElement as HTMLElement).blur();
+      if (panel.contains(doc.activeElement)) {
+        (doc.activeElement as HTMLElement).blur();
       }
     },
     isOpen: () => open,
+    setOpenButtonVisible(visible: boolean) {
+      if (visible) {
+        // Showing never steals focus.
+        openButton.removeAttribute("hidden");
+      } else {
+        openButton.setAttribute("hidden", "");
+        // A hidden focused button would swallow a later Space jump press.
+        if (doc.activeElement === openButton) {
+          openButton.blur();
+        }
+      }
+    },
   };
 }
