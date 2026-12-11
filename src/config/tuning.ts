@@ -13,7 +13,10 @@ export const TUNING = {
   GRAVITY_FALL: 45,
   MAX_FALL_SPEED: 20,
   JUMP_CUT_MULTIPLIER: 0.45,
-  COYOTE_TIME: 0.1,
+  // Released-jump rise gravity: makes a tap fall short even when the
+  // press+release edges collapse into a single sim step (no cut edge seen).
+  JUMP_RELEASE_GRAVITY_MULTIPLIER: 2.5,
+  COYOTE_TIME: 0.10,
   JUMP_BUFFER_TIME: 0.12,
   BODY_HALF_W: 0.45,
   BODY_HALF_H: 0.45,
