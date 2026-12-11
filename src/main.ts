@@ -432,16 +432,21 @@ const results = mountResults({
 });
 
 // Save store constructs first (issue #8): a real tandem.v1 save wins as
-// the audio initial settings; otherwise audio's legacy/default snapshot
-// (issue #7 keys) is adopted in memory, still with no boot write.
+// the audio initial settings; a corrupt v1 save also wins, with its
+// fresh defaults (PRD §9, #36) — legacy keys are ignored, never
+// resurrected. Only when v1 is absent is audio's legacy/default
+// snapshot (issue #7 keys) adopted in memory, still with no boot write.
 // Audio constructs no context until the first gesture (unlock below).
 const saveStore = createSaveStore();
-const savedSettings = saveStore.hadSavedData ? saveStore.get().settings : undefined;
+const savedSettings =
+  saveStore.hadSavedData || saveStore.hadCorruptData
+    ? saveStore.get().settings
+    : undefined;
 const audio =
   savedSettings !== undefined
     ? createAudioSystem({ initialSettings: savedSettings })
     : createAudioSystem();
-if (!saveStore.hadSavedData) {
+if (!saveStore.hadSavedData && !saveStore.hadCorruptData) {
   const initial = audio.getState();
   saveStore.updateSettings(
     { volume: initial.volume, muted: initial.muted },
