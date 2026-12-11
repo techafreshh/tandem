@@ -5,8 +5,9 @@ import type { WorldEvent } from "../physics/world";
  * carnival oom-pah tune and speechSynthesis voice barks. Zero audio assets,
  * zero network, zero dependencies. The AudioContext is created lazily inside
  * unlock() on the first user gesture, so the first frame draws before any
- * audio exists; every entry point is a silent no-op when audio (or storage,
- * or speech) is unavailable.
+ * audio exists; a gesture-free unlock() only records the intent (#18) so
+ * Chrome never logs its AudioContext warning. Every entry point is a silent
+ * no-op when audio (or storage, or speech) is unavailable.
  *
  * Audio polish gate (#17): ships synth-only. `BUNDLED_AUDIO_FILES` is empty
  * on purpose — see `CREDITS`. Clips may join only after passing the licence
@@ -43,6 +44,8 @@ export type MusicState = "idle" | "running" | "muted" | "unavailable";
 
 export interface AudioSnapshot {
   unlocked: boolean;
+  /** True while a gesture-free unlock waits for the first gesture (#18). */
+  unlockPending: boolean;
   available: boolean;
   muted: boolean;
   volume: number;
@@ -65,6 +68,15 @@ export interface AudioDeps {
   /** AudioContext constructor (real one resolved lazily by default). */
   AudioContext?: unknown;
   audioContextConstructor?: unknown;
+  /**
+   * Whether a real user gesture has activated the page (issue #18):
+   * Chrome warns on every AudioContext creation/resume without one, so
+   * a programmatic unlock is deferred until this reports true. When
+   * omitted, `navigator.userActivation` is consulted; where that API
+   * is absent (fake/non-browser contexts that cannot warn) creation
+   * is allowed, preserving the legacy behaviour.
+   */
+  hasUserActivation?: () => boolean;
   speechSynthesis?: unknown;
   SpeechSynthesisUtterance?: unknown;
   storage?: StorageLike | null;
@@ -249,6 +261,7 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
   let sfxGainNode: GainLike | null = null;
   let noiseBuffer: AudioBufferLike | null = null;
   let unlocked = false;
+  let unlockPending = false;
   let available = true;
   let unlockAttempted = false;
   let disposed = false;
@@ -289,6 +302,7 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
             : "idle";
     return {
       unlocked,
+      unlockPending,
       available,
       muted,
       volume,
@@ -644,21 +658,61 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
     return globals.AudioContext ?? globals.webkitAudioContext;
   }
 
+  /**
+   * Whether creating/resuming a context now is gesture-backed (#18).
+   * Chrome logs a warning for every gesture-free creation or resume —
+   * fatal to the zero-warning gate — so programmatic unlocks defer.
+   * An injected dep wins; otherwise `navigator.userActivation` (sticky
+   * or transient) decides, and absence of the API defers to the
+   * legacy allow (fakes/old engines cannot emit the warning).
+   */
+  function hasActivation(): boolean {
+    try {
+      if (deps.hasUserActivation) return deps.hasUserActivation() === true;
+      const nav = (globalThis as { navigator?: unknown }).navigator as
+        | { userActivation?: { isActive?: boolean; hasBeenActive?: boolean } }
+        | undefined;
+      const activation = nav?.userActivation;
+      if (!activation) return true;
+      return activation.isActive === true || activation.hasBeenActive === true;
+    } catch {
+      return true;
+    }
+  }
+
+  function resumeQuietly(context: AudioContextLike): void {
+    try {
+      const result = context.resume?.();
+      if (result && typeof (result as { catch?: unknown }).catch === "function") {
+        (result as Promise<unknown>).catch(() => {});
+      }
+    } catch {
+      // Resume failures are silent; state stays observable via ctxState.
+    }
+  }
+
   function unlock(): void {
-    if (disposed || unlockAttempted) {
-      if (ctx) {
-        try {
-          const result = ctx.resume?.();
-          if (result && typeof (result as { catch?: unknown }).catch === "function") {
-            (result as Promise<unknown>).catch(() => {});
-          }
-        } catch {
-          // Already unlocked; a suspended context retries quietly.
-        }
+    if (disposed) return;
+    if (ctx) {
+      // Resuming a suspended context without a gesture re-warns every
+      // call (#18); only resume when gesture-backed or already running.
+      if (hasActivation() || ctx.state !== "suspended") resumeQuietly(ctx);
+      return;
+    }
+    if (unlockAttempted) return;
+    if (!hasActivation()) {
+      // Gesture-free programmatic unlock (e.g. a probe's evaluate call):
+      // remember the intent and create the context on the first real
+      // gesture instead of warning. Gesture handlers call unlock()
+      // again, which creates it then.
+      if (!unlockPending) {
+        unlockPending = true;
+        notify();
       }
       return;
     }
     unlockAttempted = true;
+    unlockPending = false;
     try {
       const Ctor = resolveContextConstructor();
       if (typeof Ctor !== "function") {
@@ -680,16 +734,8 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
       sfxGainNode.connect(masterGainNode);
       unlocked = true;
       available = true;
-      if (context.state === "suspended") {
-        try {
-          const result = context.resume?.();
-          if (result && typeof (result as { catch?: unknown }).catch === "function") {
-            (result as Promise<unknown>).catch(() => {});
-          }
-        } catch {
-          // Resume failures are silent; state stays observable via ctxState.
-        }
-      }
+      // Creation was gesture-backed above, so resuming here cannot warn.
+      resumeQuietly(context);
       notify();
       startMusic();
     } catch {

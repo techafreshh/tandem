@@ -223,6 +223,44 @@ describe("lazy, idempotent unlock", () => {
     h.audio.dispose();
   });
 
+  it("defers context creation until a gesture is reported (#18)", () => {
+    let activated = false;
+    const h = makeHarness({ hasUserActivation: () => activated });
+    h.audio.unlock();
+    h.audio.unlock();
+    expect(h.ctxClass.instances).toHaveLength(0);
+    const pending = h.audio.getState();
+    expect(pending.unlocked).toBe(false);
+    expect(pending.unlockPending).toBe(true);
+    expect(pending.musicPlaying).toBe(false);
+    expect(pending.ctxState).toBe("idle");
+    activated = true;
+    h.audio.unlock();
+    expect(h.ctxClass.instances).toHaveLength(1);
+    const unlocked = h.audio.getState();
+    expect(unlocked.unlocked).toBe(true);
+    expect(unlocked.unlockPending).toBe(false);
+    expect(unlocked.musicPlaying).toBe(true);
+    h.audio.dispose();
+  });
+
+  it("does not resume a suspended context without a gesture (#18)", () => {
+    let activated = true;
+    const h = makeHarness({ hasUserActivation: () => activated });
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    if (!ctx) throw new Error("context missing");
+    ctx.resume.mockClear();
+    ctx.state = "suspended";
+    activated = false;
+    h.audio.unlock();
+    expect(ctx.resume).not.toHaveBeenCalled();
+    activated = true;
+    h.audio.unlock();
+    expect(ctx.resume).toHaveBeenCalledTimes(1);
+    h.audio.dispose();
+  });
+
   it("logs SFX even with no context at all", () => {
     const h = makeHarness();
     h.audio.playBoing();
