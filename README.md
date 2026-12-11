@@ -35,7 +35,13 @@ Check the artifact before submitting:
 ```sh
 unzip -l tandem.zip   # first entry must be exactly `index.html`
 unzip -t tandem.zip   # CRC OK for every entry
+npm run check:zip     # tandem.zip must match a fresh production build
 ```
+
+`npm run check:zip` rebuilds into a temp dir and compares every entry's
+contents against the committed `tandem.zip` (the same check runs in CI).
+If it reports stale entries, run `npm run build` and commit the
+regenerated `tandem.zip`.
 
 Serve the unzipped folder with any static server and verify the shipped
 build, e.g.:
