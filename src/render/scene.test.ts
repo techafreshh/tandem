@@ -23,6 +23,27 @@ describe("disposeGroup", () => {
     expect(geometryDispose).toHaveBeenCalledTimes(1);
     expect(materialDispose).toHaveBeenCalledTimes(1);
   });
+
+  it("disposes instanced meshes and their instance buffers exactly once", () => {
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const group = new THREE.Group();
+    const instanced = new THREE.InstancedMesh(geometry, material, 4);
+    instanced.setColorAt(0, new THREE.Color(0xffffff));
+    group.add(new THREE.Mesh(geometry, material), instanced);
+    if (!instanced.instanceColor) throw new Error("instanceColor missing");
+    const instancedDispose = vi.spyOn(instanced, "dispose");
+    const instanceMatrixDispose = vi.spyOn(instanced.instanceMatrix, "dispose");
+    const instanceColorDispose = vi.spyOn(instanced.instanceColor, "dispose");
+    const geometryDispose = vi.spyOn(geometry, "dispose");
+    const materialDispose = vi.spyOn(material, "dispose");
+    disposeGroup(group);
+    expect(instancedDispose).toHaveBeenCalledTimes(1);
+    expect(instanceMatrixDispose).toHaveBeenCalledTimes(1);
+    expect(instanceColorDispose).toHaveBeenCalledTimes(1);
+    expect(geometryDispose).toHaveBeenCalledTimes(1);
+    expect(materialDispose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("leader camera (#15)", () => {

@@ -96,11 +96,18 @@ export function snapLeaderCamera(
   return state.x;
 }
 
-/** Dispose geometries/materials below a group being replaced on a room switch. */
+/**
+ * Dispose geometries/materials below a group being replaced on a room
+ * switch, including instanced meshes: `InstancedMesh.dispose()` frees
+ * the per-instance buffers (`instanceMatrix`/`instanceColor`) that the
+ * geometry/material pass does not, and does not touch geometry/material.
+ */
 export function disposeGroup(group: THREE.Object3D): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
+  const instancedMeshes = new Set<THREE.InstancedMesh>();
   group.traverse((object) => {
+    if (object instanceof THREE.InstancedMesh) instancedMeshes.add(object);
     const mesh = object as THREE.Mesh;
     if (mesh.geometry) geometries.add(mesh.geometry);
     const material = mesh.material;
@@ -112,6 +119,7 @@ export function disposeGroup(group: THREE.Object3D): void {
   });
   for (const geometry of geometries) geometry.dispose();
   for (const material of materials) material.dispose();
+  for (const instancedMesh of instancedMeshes) instancedMesh.dispose();
 }
 
 /** Door frame for a room's door rect; rebuilt when the loaded room changes. */
