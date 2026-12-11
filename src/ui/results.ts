@@ -12,7 +12,7 @@ export interface ResultsSnapshot {
   timeSeconds: number;
   deaths: number;
   stars: number;
-  roomNumber?: number;
+  roomNumber: number;
 }
 
 export interface ResultsCard {
@@ -61,8 +61,10 @@ export function mountResults(
 
   return {
     show({ timeSeconds, deaths, stars, roomNumber }: ResultsSnapshot) {
-      titleElement.textContent =
-        roomNumber !== undefined ? `ROOM ${roomNumber} CLEAR` : "";
+      if (!Number.isFinite(roomNumber)) {
+        throw new Error("results.show requires a finite roomNumber");
+      }
+      titleElement.textContent = `ROOM ${roomNumber} CLEAR`;
       rankElement.textContent = rankForRun(deaths);
       timeElement.textContent = timeText(timeSeconds);
       deathsElement.textContent = deathsText(deaths);
