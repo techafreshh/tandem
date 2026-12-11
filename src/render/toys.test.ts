@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { TUNING } from "../config/tuning";
 import { createBodyState } from "../physics/body";
@@ -9,6 +9,7 @@ import {
   syncVersusCrumbles,
 } from "../versus/versus";
 import { ACCENT_COLORS, CARNIVAL_COLORS } from "./carnival";
+import { disposeGroup } from "./scene";
 import { createToysVisual, updateToysVisual } from "./toys";
 
 const DT = TUNING.SIM_DT;
@@ -87,6 +88,33 @@ describe("toys visual", () => {
     expect(toys.confetti.activeCount()).toBe(26);
     updateToysVisual(toys, world, DT);
     expect(toys.confetti.activeCount()).toBeGreaterThan(0);
+  });
+
+  it("disposes the confetti instanced mesh with the group on room switch (#41)", () => {
+    const world = createWorldState(createRoom1WorldDef());
+    const toys = createToysVisual(world);
+    const confettiDispose = vi.spyOn(toys.confettiMesh, "dispose");
+    const geometryDispose = vi.spyOn(toys.confettiMesh.geometry, "dispose");
+    disposeGroup(toys.group);
+    expect(confettiDispose).toHaveBeenCalledTimes(1);
+    expect(geometryDispose).toHaveBeenCalledTimes(1);
+
+    // A fresh room load (as loadRoomWorld does) is not poisoned by
+    // disposing the previous room's visuals.
+    const nextWorld = createWorldState(createRoom1WorldDef());
+    const nextToys = createToysVisual(nextWorld);
+    updateToysVisual(nextToys, nextWorld, DT);
+    nextToys.handleEvent({
+      type: "cannon",
+      cannonId: "cannon-right",
+      x: 5.95,
+      y: 0.55,
+      angle: Math.PI * 0.72,
+      volley: 1,
+      count: 26,
+    });
+    updateToysVisual(nextToys, nextWorld, DT);
+    expect(nextToys.confetti.activeCount()).toBeGreaterThan(0);
   });
 
   it("colors active confetti from the shared accent cycle", () => {
