@@ -443,6 +443,38 @@ describe("mute / volume semantics", () => {
     h.audio.dispose();
   });
 
+  it("musicState is muted at volume 0 without muting, and running again when volume returns (#33)", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    expect(h.audio.getState().musicState).toBe("running");
+    h.audio.setVolume(0);
+    const silent = h.audio.getState();
+    expect(silent.volume).toBe(0);
+    expect(silent.muted).toBe(false);
+    expect(silent.masterGain).toBe(0);
+    expect(silent.musicPlaying).toBe(true);
+    expect(silent.musicState).toBe("muted");
+    h.audio.setVolume(0.5);
+    const restored = h.audio.getState();
+    expect(restored.masterGain).toBe(0.5);
+    expect(restored.musicState).toBe("running");
+    h.audio.dispose();
+  });
+
+  it("stopped at volume 0 still reports muted, pinning zero-gain precedence over idle (#33)", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.setVolume(0);
+    h.audio.stopMusic();
+    const state = h.audio.getState();
+    expect(state.musicPlaying).toBe(false);
+    expect(state.muted).toBe(false);
+    expect(state.volume).toBe(0);
+    expect(state.masterGain).toBe(0);
+    expect(state.musicState).toBe("muted");
+    h.audio.dispose();
+  });
+
   it("clamps volume and ignores NaN", () => {
     const h = makeHarness();
     h.audio.unlock();
