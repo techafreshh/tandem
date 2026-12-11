@@ -305,10 +305,18 @@ export function createToysVisual(world: WorldState): ToysVisual {
 const dummy = new THREE.Object3D();
 const tmpColor = new THREE.Color();
 
+/**
+ * Syncs toy meshes to `world`. In versus (#62) the optional
+ * `twinWorld` only unions checkpoint flags for rendering — a flag
+ * lit by either racer reads active — while crumbles/stars need no
+ * twin argument because the twin-world sync already made them
+ * truthful in the rendered world. Respawn semantics stay per-body.
+ */
 export function updateToysVisual(
   visual: ToysVisual,
   world: WorldState,
   dt: number,
+  twinWorld?: WorldState,
 ): void {
   const step = Math.max(0, dt);
 
@@ -333,7 +341,9 @@ export function updateToysVisual(
   for (const checkpoint of world.def.checkpoints) {
     const flag = visual.checkpointFlags.get(checkpoint.id);
     if (!flag) continue;
-    const active = checkpoint.id === world.activeCheckpointId;
+    const active =
+      checkpoint.id === world.activeCheckpointId ||
+      checkpoint.id === twinWorld?.activeCheckpointId;
     const target = active ? CARNIVAL_COLORS.lime : 0xb0bec5;
     if (flag.material.color.getHex() !== target) {
       flag.material.color.setHex(target);

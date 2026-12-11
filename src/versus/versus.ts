@@ -1,6 +1,11 @@
 import { TUNING } from "../config/tuning";
 import type { BodyState } from "../physics/body";
-import type { WorldState } from "../physics/world";
+import {
+  resetCrumbles,
+  type CrumbleState,
+  type WorldEvent,
+  type WorldState,
+} from "../physics/world";
 
 /**
  * Pure versus-match logic (issue #15): best-of-5 scoring, the leader,
@@ -275,6 +280,99 @@ export function syncVersusStars(world1: WorldState, world2: WorldState): void {
   }
   world1.counters.starPickups = (world1.stars ?? []).filter((s) => s.collected).length;
   world2.counters.starPickups = (world2.stars ?? []).filter((s) => s.collected).length;
+}
+
+const CRUMBLE_STATE_RANK: Record<CrumbleState, number> = {
+  idle: 0,
+  crumbling: 1,
+  falling: 2,
+  fallen: 3,
+};
+
+function crumbleProgress(
+  state: CrumbleState,
+  crumbleTimer: number,
+  fallenDistance: number,
+): number {
+  if (state === "crumbling") return crumbleTimer;
+  if (state === "falling" || state === "fallen") return fallenDistance;
+  return 0;
+}
+
+/**
+ * Unions crumble state between the two versus worlds (#62): a crumble
+ * is a shared object, so whichever body stood on it makes it fall for
+ * both — solidity follows the one rendered mesh in both worlds. The
+ * donor is the copy further along (higher state rank, then more
+ * progress; exact ties go to world1, normalizing any rect drift).
+ * Timers merge by max-copy, never by sum, so two bodies standing
+ * together do not double the fall speed. Counter sync mirrors
+ * `syncVersusStars`: `crumbleFalls` is the max on both worlds.
+ */
+export function syncVersusCrumbles(world1: WorldState, world2: WorldState): void {
+  const byId2 = new Map(world2.platforms.map((platform) => [platform.id, platform]));
+  for (const platform of world1.platforms) {
+    if (platform.kind !== "crumbling") continue;
+    const twin = byId2.get(platform.id);
+    if (!twin || twin.kind !== "crumbling") continue;
+    const rank1 = CRUMBLE_STATE_RANK[platform.crumbleState];
+    const rank2 = CRUMBLE_STATE_RANK[twin.crumbleState];
+    let donor = platform;
+    let receiver = twin;
+    if (rank2 > rank1) {
+      donor = twin;
+      receiver = platform;
+    } else if (rank2 === rank1) {
+      const progress2 = crumbleProgress(
+        twin.crumbleState,
+        twin.crumbleTimer,
+        twin.fallenDistance,
+      );
+      const progress1 = crumbleProgress(
+        platform.crumbleState,
+        platform.crumbleTimer,
+        platform.fallenDistance,
+      );
+      if (progress2 > progress1) {
+        donor = twin;
+        receiver = platform;
+      }
+    }
+    receiver.rect = { ...donor.rect };
+    receiver.crumbleState = donor.crumbleState;
+    receiver.crumbleTimer = donor.crumbleTimer;
+    receiver.fallVy = donor.fallVy;
+    receiver.fallenDistance = donor.fallenDistance;
+    receiver.deltaX = donor.deltaX;
+    receiver.deltaY = donor.deltaY;
+  }
+  const crumbleFalls = Math.max(
+    world1.counters.crumbleFalls,
+    world2.counters.crumbleFalls,
+  );
+  world1.counters.crumbleFalls = crumbleFalls;
+  world2.counters.crumbleFalls = crumbleFalls;
+}
+
+/**
+ * Broadcasts a death's crumble reset to both versus worlds (#62):
+ * `stepWorld` resets only its own world on death, so without this the
+ * survivor world would re-impose `falling` on the respawned player's
+ * world at the next sync and permanently delete the crumbles. Any
+ * death cause (fall or spikes) by either player restores all crumbles
+ * in both worlds — mirroring `stepWorld`'s cause-blind reset; a spike
+ * death by one player may therefore restart the other's crumble
+ * timer, which is accepted as forgiving. Returns whether it reset.
+ */
+export function resetVersusCrumblesOnDeath(
+  world1: WorldState,
+  world2: WorldState,
+  events: readonly WorldEvent[],
+): boolean {
+  if (!events.some((event) => event.type === "death")) return false;
+  resetCrumbles(world1);
+  resetCrumbles(world2);
+  return true;
 }
 
 /**
