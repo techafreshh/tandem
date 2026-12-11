@@ -29,11 +29,8 @@ import { ROOM_DEFS, worldDefForRoom, type RoomDef } from "../rooms/roomDefs";
 
 export const VERIFY_REPEATS = 3;
 export const VERIFY_MAX_STEPS = 3600;
-/** Fixed-steer fallback: press once grounded at/after this x, hold this long. */
-export const FIXED_JUMP_X = -1.0;
-export const FIXED_HOLD_STEPS = 40;
 
-export type VerifyGeneration = "bot" | "fixed" | "none";
+export type VerifyGeneration = "bot" | "none";
 
 export interface RecordedScript {
   steerFrames: RoleInput[];
@@ -181,58 +178,14 @@ export function recordBotScript(room: RoomDef): RecordedScript {
 }
 
 /**
- * Fixed-steer recording for rooms the bot heuristic cannot finish
- * (Room 3 Springs on current tuning): full rightward steer, one held
- * jump once grounded past `FIXED_JUMP_X`. Scoped here so bot/room data
- * stay untouched.
+ * Bot recording only — no fallback. A room the live bot cannot clear
+ * records as an honest FAIL (`generation: "none"`), never through a
+ * hand-tuned script the live bot-both play could not reproduce.
  */
-export function recordFixedSteerScript(room: RoomDef): RecordedScript {
-  const { world, body } = freshRun(room);
-  const steerFrames: RoleInput[] = [];
-  const hopFrames: RoleInput[] = [];
-  let steps = 0;
-  let swaps = 0;
-  let pressed = false;
-  let holdRemaining = 0;
-
-  for (let step = 0; step < VERIFY_MAX_STEPS && !body.clear; step++) {
-    steps = step + 1;
-    let jumpPressed = false;
-    if (!pressed && body.grounded && body.x >= FIXED_JUMP_X) {
-      pressed = true;
-      jumpPressed = true;
-      holdRemaining = FIXED_HOLD_STEPS;
-    }
-    const jumpHeld = holdRemaining > 0;
-    if (holdRemaining > 0) holdRemaining--;
-
-    steerFrames.push({ axis: 1, jumpHeld: false, jumpPressed: false });
-    hopFrames.push({ axis: 0, jumpHeld, jumpPressed });
-    const input = combineRoleInputs(steerFrames[step], hopFrames[step]);
-    const events = stepWorld(world, body, input, TUNING.SIM_DT);
-    for (const event of events) {
-      if (event.type === "swap") swaps++;
-    }
-  }
-
-  return {
-    steerFrames,
-    hopFrames,
-    steps,
-    deaths: body.deaths,
-    swaps,
-    clear: body.clear,
-    generation: "fixed",
-  };
-}
-
-/** Bot recording first; fixed-steer fallback; an uncleared room stays an honest FAIL. */
 export function recordScript(room: RoomDef): RecordedScript {
   const bot = recordBotScript(room);
   if (bot.clear) return bot;
-  const fixed = recordFixedSteerScript(room);
-  if (fixed.clear) return fixed;
-  return { ...fixed, generation: "none" };
+  return { ...bot, generation: "none" };
 }
 
 function framesMatch(

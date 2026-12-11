@@ -67,18 +67,20 @@ describe("verify report lines", () => {
 });
 
 describe("script generation provenance", () => {
-  it("records Room 3 via the fixed-steer fallback and every other room via the bot", () => {
-    expect(suite.rooms[2].generation).toBe("fixed");
-    for (const [index, room] of suite.rooms.entries()) {
-      if (index === 2) continue;
+  it("records every room, Room 3 included, via the bot", () => {
+    for (const room of suite.rooms) {
       expect(room.generation, `Room ${room.roomNumber}`).toBe("bot");
     }
+    const room3Line = verifyReportLines(suite).find((entry) =>
+      entry.startsWith("VERIFY Room 3 "),
+    );
+    expect(room3Line).toContain("via=bot");
   });
 
   it("Room 3 Springs recorded script clears within the step cap", () => {
     const script = recordScript(ROOM_DEFS[2]);
     expect(script.clear).toBe(true);
-    expect(script.generation).toBe("fixed");
+    expect(script.generation).toBe("bot");
     expect(script.steps).toBeLessThanOrEqual(3600);
   });
 });
