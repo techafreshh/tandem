@@ -42,6 +42,9 @@ export function keyCodeFor(event: KeyEventLike): string {
     case "p":
     case "P":
       return "KeyP";
+    case "m":
+    case "M":
+      return "KeyM";
     case "ArrowLeft":
     case "ArrowRight":
     case "ArrowUp":
@@ -54,6 +57,10 @@ export function keyCodeFor(event: KeyEventLike): string {
 
 export function isPauseToggleCode(code: string): boolean {
   return code === "Escape" || code === "KeyP";
+}
+
+export function isMuteToggleCode(code: string): boolean {
+  return code === "KeyM";
 }
 
 export function isJumpCode(code: string): boolean {
@@ -126,6 +133,7 @@ export interface KeyboardCallbacks {
   onClaim?: (role: RoleId) => void;
   onFirstKey?: () => void;
   onPauseToggle?: () => void;
+  onMuteToggle?: () => void;
 }
 
 /** Thin DOM wiring: all state logic lives in the pure functions above. */
@@ -141,6 +149,7 @@ export function attachKeyboard(
     callbacks.onFirstKey?.();
     if (claimedRole) callbacks.onClaim?.(claimedRole);
     if (!event.repeat && isPauseToggleCode(code)) callbacks.onPauseToggle?.();
+    if (!event.repeat && isMuteToggleCode(code)) callbacks.onMuteToggle?.();
   };
   const onKeyUp = (event: KeyboardEvent): void => {
     const code = keyCodeFor(event);

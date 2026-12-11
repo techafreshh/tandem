@@ -5,6 +5,7 @@ import {
   consumeHopPressed,
   createKeyboardState,
   hopHeld,
+  isMuteToggleCode,
   isPauseToggleCode,
   keyCodeFor,
   keyDownState,
@@ -124,6 +125,43 @@ describe("attachKeyboard pause toggle", () => {
     expect(toggles).toBe(2);
     keydown(event("KeyA"));
     expect(toggles).toBe(2);
+  });
+});
+
+describe("mute toggle codes", () => {
+  it("KeyM is the mute toggle, others are not, and it claims no role", () => {
+    expect(isMuteToggleCode("KeyM")).toBe(true);
+    expect(isMuteToggleCode("KeyA")).toBe(false);
+    expect(isMuteToggleCode("Escape")).toBe(false);
+    const state = createKeyboardState();
+    expect(keyCodeFor({ key: "m" })).toBe("KeyM");
+    expect(keyCodeFor({ key: "M" })).toBe("KeyM");
+    expect(keyDownState(state, { code: "KeyM" }).claimedRole).toBeNull();
+    expect(roleForCode("KeyM")).toBeNull();
+  });
+});
+
+describe("attachKeyboard mute toggle", () => {
+  it("fires onMuteToggle once per non-repeat KeyM keydown", () => {
+    const listeners = new Map<string, (event: never) => void>();
+    const fakeWindow = {
+      addEventListener: (type: string, fn: (event: never) => void) =>
+        listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    };
+    let toggles = 0;
+    attachKeyboard(fakeWindow as unknown as Window, createKeyboardState(), {
+      onMuteToggle: () => toggles++,
+    });
+    const keydown = listeners.get("keydown")!;
+    const event = (code: string, repeat = false) =>
+      ({ code, repeat, preventDefault: () => {} }) as never;
+    keydown(event("KeyM"));
+    expect(toggles).toBe(1);
+    keydown(event("KeyM", true));
+    expect(toggles).toBe(1);
+    keydown(event("KeyA"));
+    expect(toggles).toBe(1);
   });
 });
 
