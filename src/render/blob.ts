@@ -67,7 +67,8 @@ export function createBlob(options: CreateBlobOptions = {}): BlobVisual {
   group.name = options.name ?? "player";
 
   // One shared unit circle, scaled per mesh, keeps every round part cheap.
-  const unitCircle = new THREE.CircleGeometry(1, 32);
+  // 24 segments (#18): the body's ~36 px silhouette hides the facets.
+  const unitCircle = new THREE.CircleGeometry(1, 24);
   const bodyMaterial = new THREE.MeshBasicMaterial({
     color: options.bodyColor ?? 0xff2e88,
   });

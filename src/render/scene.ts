@@ -133,12 +133,74 @@ export function createDoorVisual(doorRect: Rect): THREE.Group {
   );
   panel.position.set(doorCenterX, doorCenterY, 0.4);
   const knob = new THREE.Mesh(
-    new THREE.CircleGeometry(0.09, 24),
+    new THREE.CircleGeometry(0.09, 16),
     new THREE.MeshBasicMaterial({ color: 0xffc107 }),
   );
   knob.position.set(doorCenterX + doorWidth / 2 - 0.25, doorCenterY - 0.1, 0.55);
   doorGroup.add(frame, panel, knob);
   return doorGroup;
+}
+
+/**
+ * True when a WebGL renderer string names a software rasterizer
+ * (issue #18): MSAA and >1 backing-store pixels are the two costs
+ * such renderers cannot afford at 720p, so the scene drops both
+ * there while keeping full quality on real GPUs.
+ */
+export function isSoftwareWebGLRenderer(
+  rendererName: string | null | undefined,
+): boolean {
+  if (!rendererName) return false;
+  const name = rendererName.toLowerCase();
+  return (
+    name.includes("swiftshader") ||
+    name.includes("llvmpipe") ||
+    name.includes("softpipe") ||
+    name.includes("microsoft basic render")
+  );
+}
+
+/**
+ * Probes the GPU vendor string on a throwaway context (released
+ * immediately) so `createScene` can pick its quality tier before the
+ * real canvas context exists — antialiasing is a context attribute.
+ */
+export function detectSoftwareWebGLRenderer(): boolean {
+  let gl: WebGLRenderingContext | null = null;
+  try {
+    const probe = document.createElement("canvas");
+    gl = (probe.getContext("webgl2") ??
+      probe.getContext("webgl")) as WebGLRenderingContext | null;
+    if (!gl) return false;
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    if (!ext) return false;
+    const name = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    return isSoftwareWebGLRenderer(typeof name === "string" ? name : null);
+  } catch {
+    return false;
+  } finally {
+    try {
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    } catch {
+      // Probe cleanup is best-effort.
+    }
+  }
+}
+
+/**
+ * Sizes the drawing buffer AND the canvas CSS box to the viewport so
+ * the canvas fills it pixel-exactly on every resize path (#18) — the
+ * `100vw/100vh` stylesheet rule is only the pre-JS first paint.
+ */
+export function syncRendererSize(
+  renderer: THREE.WebGLRenderer,
+  camera: THREE.OrthographicCamera,
+  width: number,
+  height: number,
+  viewWidth: number = TUNING.VIEW_WIDTH,
+): void {
+  renderer.setSize(width, height, true);
+  fitCamera(camera, width, height, viewWidth);
 }
 
 export function createScene(worldState?: WorldState): GameScene {
@@ -148,9 +210,17 @@ export function createScene(worldState?: WorldState): GameScene {
     throw new Error("game canvas missing");
   }
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  // Software rasterizers (SwiftShader/llvmpipe) pay MSAA and extra
+  // backing pixels many times over at 720p (#18 measured ~40% frame
+  // cost); real GPUs keep antialiasing and up to 2x backing pixels.
+  const softwareRenderer = detectSoftwareWebGLRenderer();
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !softwareRenderer,
+  });
+  renderer.setPixelRatio(
+    softwareRenderer ? 1 : Math.min(window.devicePixelRatio || 1, 2),
+  );
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xfff3d6);
@@ -159,11 +229,13 @@ export function createScene(worldState?: WorldState): GameScene {
   camera.position.set(0, TUNING.VIEW_CENTER_Y, 10);
   camera.lookAt(0, TUNING.VIEW_CENTER_Y, 0);
 
-  fitCamera(camera, window.innerWidth, window.innerHeight);
-  window.addEventListener("resize", () => {
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-    fitCamera(camera, window.innerWidth, window.innerHeight);
-  });
+  syncRendererSize(renderer, camera, window.innerWidth, window.innerHeight);
+  const onResize = (): void => {
+    syncRendererSize(renderer, camera, window.innerWidth, window.innerHeight);
+  };
+  window.addEventListener("resize", onResize);
+  window.addEventListener("orientationchange", onResize);
+  window.visualViewport?.addEventListener("resize", onResize);
 
   const carnival = createCarnivalBackground();
   scene.add(carnival.group);

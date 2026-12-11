@@ -89,6 +89,38 @@ describe("toys visual", () => {
     expect(toys.confetti.activeCount()).toBeGreaterThan(0);
   });
 
+  it("stops rewriting confetti instances once the pool drains (#18)", () => {
+    const world = createWorldState(createRoom1WorldDef());
+    const toys = createToysVisual(world);
+    const burst = (): void => {
+      toys.handleEvent({
+        type: "cannon",
+        cannonId: "cannon-right",
+        x: 5.95,
+        y: 0.55,
+        angle: Math.PI * 0.72,
+        volley: 1,
+        count: 26,
+      });
+    };
+    burst();
+    updateToysVisual(toys, world, DT);
+    for (let i = 0; i < 200 && toys.confetti.activeCount() > 0; i++) {
+      updateToysVisual(toys, world, 0.1);
+    }
+    expect(toys.confetti.activeCount()).toBe(0);
+    updateToysVisual(toys, world, DT); // final clearing pass
+
+    const array = toys.confettiMesh.instanceMatrix.array as Float32Array;
+    array[0] = 999;
+    updateToysVisual(toys, world, DT);
+    expect(array[0]).toBe(999); // clean pool: rewrite skipped
+
+    burst();
+    updateToysVisual(toys, world, DT);
+    expect(array[0]).not.toBe(999); // active pool rewrites again
+  });
+
   it("lights the checkpoint flag when the checkpoint activates", () => {
     const world = createWorldState(createRoom1WorldDef());
     const body = createBodyState();
