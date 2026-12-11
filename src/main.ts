@@ -1,5 +1,17 @@
 import { TUNING } from "./config/tuning";
 import {
+  attachKeyboard,
+  createKeyboardState,
+  steerAxis,
+} from "./input/keyboard";
+import {
+  claimRole,
+  combineRoleInputs,
+  createRoleAssignments,
+  createRoleSource,
+  type RoleSource,
+} from "./input/roles";
+import {
   createBodyState,
   stepBody,
   type BodyState,
@@ -8,6 +20,7 @@ import {
 import { updateBlobVisual } from "./render/blob";
 import { updateCarnivalBackground } from "./render/carnival";
 import { createScene } from "./render/scene";
+import { mountLobby } from "./ui/lobby";
 
 declare global {
   interface Window {
@@ -24,6 +37,9 @@ declare global {
         scaleY: number;
         pupilOffsetX: number;
         pupilOffsetY: number;
+        steerSource: string;
+        hopSource: string;
+        soloBoth: boolean;
       };
       getRenderState: () => {
         blobScaleX: number;
@@ -42,94 +58,37 @@ declare global {
   }
 }
 
-// --- Input -----------------------------------------------------------------
-
-const PREVENT_DEFAULT_CODES = new Set([
-  "Space",
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "ArrowDown",
-]);
-
-const heldCodes = new Set<string>();
-let jumpPressedQueued = false;
-
-function keyCode(event: KeyboardEvent): string {
-  if (event.code) return event.code;
-  // Fallback for synthetic events that only set `key`.
-  switch (event.key) {
-    case "a":
-    case "A":
-      return "KeyA";
-    case "d":
-    case "D":
-      return "KeyD";
-    case " ":
-    case "Spacebar":
-      return "Space";
-    case "ArrowLeft":
-    case "ArrowRight":
-    case "ArrowUp":
-    case "ArrowDown":
-      return event.key;
-    default:
-      return "";
-  }
-}
-
-function isJumpCode(code: string): boolean {
-  return code === "Space" || code === "ArrowUp";
-}
-
-function peekAxis(): -1 | 0 | 1 {
-  const right = heldCodes.has("KeyD") || heldCodes.has("ArrowRight") ? 1 : 0;
-  const left = heldCodes.has("KeyA") || heldCodes.has("ArrowLeft") ? 1 : 0;
-  return (right - left) as -1 | 0 | 1;
-}
-
-function peekJumpHeld(): boolean {
-  return heldCodes.has("Space") || heldCodes.has("ArrowUp");
-}
-
-function readInput(): RoleInput {
-  const input: RoleInput = {
-    axis: peekAxis(),
-    jumpHeld: peekJumpHeld(),
-    jumpPressed: jumpPressedQueued,
-  };
-  jumpPressedQueued = false;
-  return input;
-}
-
-function attachInput(pressToPlay: HTMLElement | null): void {
-  window.addEventListener("keydown", (event) => {
-    const code = keyCode(event);
-    if (!code) return;
-    if (PREVENT_DEFAULT_CODES.has(code)) event.preventDefault();
-    pressToPlay?.classList.add("dismissed");
-    if (!event.repeat && isJumpCode(code)) jumpPressedQueued = true;
-    heldCodes.add(code);
-  });
-  window.addEventListener("keyup", (event) => {
-    const code = keyCode(event);
-    if (!code) return;
-    if (PREVENT_DEFAULT_CODES.has(code)) event.preventDefault();
-    heldCodes.delete(code);
-  });
-  window.addEventListener("blur", () => {
-    heldCodes.clear();
-    jumpPressedQueued = false;
-  });
-}
-
 // --- Boot + main loop ------------------------------------------------------
 
 const state: BodyState = createBodyState();
 
 const { canvas, renderer, scene, camera, blob, carnival } = createScene();
 const roomClearElement = document.getElementById("room-clear");
-attachInput(document.getElementById("press-to-play"));
+
+const keyboard = createKeyboardState();
+const assignments = createRoleAssignments();
+const lobby = mountLobby(assignments);
+
+let steerSource: RoleSource = createRoleSource(
+  "steer",
+  assignments.steer,
+  keyboard,
+);
+let hopSource: RoleSource = createRoleSource("hop", assignments.hop, keyboard);
+
+function rebuildRoleSources(): void {
+  steerSource = createRoleSource("steer", assignments.steer, keyboard);
+  hopSource = createRoleSource("hop", assignments.hop, keyboard);
+}
+
+attachKeyboard(window, keyboard, {
+  onFirstKey: () => lobby.dismissPressToPlay(),
+  onClaim: (role) => {
+    claimRole(assignments, role);
+    rebuildRoleSources();
+    lobby.update(assignments);
+  },
+});
 
 function renderFields() {
   return {
@@ -151,6 +110,9 @@ window.__tandem = {
     simStepCount: state.stepCount,
     steps: state.stepCount,
     tick: state.stepCount,
+    steerSource: assignments.steer.kind,
+    hopSource: assignments.hop.kind,
+    soloBoth: assignments.soloBoth,
   }),
   getRenderState: () => ({
     ...renderFields(),
@@ -174,22 +136,32 @@ function animate(now: number): void {
   lastTime = now;
   accumulator += frameSeconds;
 
-  let firstStep = true;
+  // Sample both role sources once per stepping frame; the first step
+  // consumes the HOP jump edge, later steps reuse axis/held unchanged.
+  // Sampling lazily inside the loop preserves the previous behaviour of
+  // not consuming a queued jump edge on frames that run no step.
+  let frameInput: RoleInput | null = null;
   while (accumulator >= TUNING.SIM_DT) {
-    const input: RoleInput = firstStep
-      ? readInput()
-      : {
-          axis: peekAxis(),
-          jumpHeld: peekJumpHeld(),
-          jumpPressed: false,
-        };
+    let input: RoleInput;
+    if (frameInput === null) {
+      frameInput = combineRoleInputs(steerSource.sample(), hopSource.sample());
+      input = frameInput;
+    } else {
+      input = { ...frameInput, jumpPressed: false };
+    }
     stepBody(state, input, TUNING.SIM_DT);
     accumulator -= TUNING.SIM_DT;
-    firstStep = false;
   }
 
+  const displayAxis =
+    frameInput !== null
+      ? frameInput.axis
+      : assignments.steer.kind === "human"
+        ? steerAxis(keyboard)
+        : 0;
+
   elapsed += frameSeconds;
-  updateBlobVisual(blob, state, peekAxis(), frameSeconds);
+  updateBlobVisual(blob, state, displayAxis, frameSeconds);
   updateCarnivalBackground(carnival, state.x, elapsed);
 
   if (state.clear && !wasClear) {
