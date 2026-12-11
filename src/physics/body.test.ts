@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TUNING } from "../config/tuning";
 import {
   createBodyState,
+  resetBodyForRestart,
   stepBody,
   type BodyState,
   type RoleInput,
@@ -127,6 +128,45 @@ describe("variable jump height", () => {
     expect(apexForHold(0)).toBeLessThanOrEqual(held - 0.8);
     expect(apexForHold(1)).toBeLessThanOrEqual(held - 0.8);
     expect(apexForHold(6)).toBeLessThanOrEqual(held - 0.8);
+  });
+});
+
+describe("deaths", () => {
+  function dropIntoGap(state: BodyState): void {
+    state.x = 1.5;
+    state.y = TUNING.BODY_HALF_H;
+    state.vy = 0;
+    state.grounded = false;
+    let guard = 0;
+    while (state.x !== -6 && guard++ < 300) {
+      step(state, idle);
+    }
+    expect(state.x).toBe(-6);
+  }
+
+  it("increments by exactly 1 per gap fall and respawns at spawn", () => {
+    const state = createBodyState();
+    expect(state.deaths).toBe(0);
+    dropIntoGap(state);
+    expect(state.deaths).toBe(1);
+    expect(state.y).toBe(TUNING.BODY_HALF_H);
+    dropIntoGap(state);
+    expect(state.deaths).toBe(2);
+  });
+
+  it("resetBodyForRestart zeroes deaths, returns to spawn, keeps stepCount", () => {
+    const state = createBodyState();
+    dropIntoGap(state);
+    expect(state.deaths).toBe(1);
+    const stepsBefore = state.stepCount;
+    state.x = 3;
+    state.clear = true;
+    resetBodyForRestart(state);
+    expect(state.deaths).toBe(0);
+    expect(state.x).toBe(-6);
+    expect(state.y).toBe(TUNING.BODY_HALF_H);
+    expect(state.clear).toBe(false);
+    expect(state.stepCount).toBe(stepsBefore);
   });
 });
 
