@@ -65,6 +65,7 @@ import { hudLabelText, mountLobby } from "./ui/lobby";
 import { isMapOpenVisible, isRoomUnlocked, mountMap } from "./ui/map";
 import {
   modeAfterPauseToggle,
+  modeIgnoresStartKey,
   mountPause,
   type GameMode,
 } from "./ui/pause";
@@ -828,11 +829,12 @@ function resetRun(): void {
 /**
  * Enter = PRESS TO PLAY (issue #13): dismiss the lobby prompt and start
  * a fresh run. `resetRun` restores the claim baseline, so lobby claims
- * (solo-both, 2P, solo+bot) survive the start; paused/map modes ignore
- * Enter so focused buttons there keep their native activation.
+ * (solo-both, 2P, solo+bot) survive the start; paused/map/results modes
+ * ignore Enter so focused buttons there keep their native activation
+ * (results would otherwise hide/blur the panel before the click, #54).
  */
 function startFromLobby(): void {
-  if (mode === "paused" || mode === "map") return;
+  if (modeIgnoresStartKey(mode)) return;
   lobby.dismissPressToPlay();
   if (inVersus && versusMatch.winner) {
     startVersus();
