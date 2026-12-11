@@ -1,0 +1,267 @@
+import * as THREE from "three";
+
+/** Layer drift per unit of blob travel; far layers drift least. */
+export const PARALLAX_FAR = 0.08;
+export const PARALLAX_MID = 0.22;
+export const PARALLAX_NEAR = 0.45;
+
+export const CARNIVAL_COLORS = {
+  cream: 0xfff3d6,
+  pink: 0xff2e88,
+  lime: 0x7ed321,
+  sky: 0x29b6f6,
+  skyLight: 0x81d4fa,
+  yellow: 0xffc107,
+  purple: 0x7c5cff,
+  white: 0xffffff,
+  ink: 0x26221c,
+} as const;
+
+export interface Balloon {
+  group: THREE.Group;
+  baseX: number;
+  baseY: number;
+  phase: number;
+  speed: number;
+}
+
+export interface CarnivalBackground {
+  group: THREE.Group;
+  farLayer: THREE.Group;
+  midLayer: THREE.Group;
+  nearLayer: THREE.Group;
+  balloons: Balloon[];
+}
+
+function triangleGeometry(): THREE.BufferGeometry {
+  // Right-pointing triangle in the XY plane, used for flags and bunting.
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.18, 0, 0.4, -0.09, 0], 3),
+  );
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function createCarnivalBackground(): CarnivalBackground {
+  // Shared unit geometries scaled per mesh, and one material per palette color.
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const unitSphere = new THREE.SphereGeometry(1, 24, 16);
+  const unitCone = new THREE.ConeGeometry(1, 1, 24);
+  const unitCircle = new THREE.CircleGeometry(1, 32);
+  const flagTriangle = triangleGeometry();
+
+  const materials = new Map<number, THREE.MeshBasicMaterial>();
+  const materialFor = (color: number): THREE.MeshBasicMaterial => {
+    let material = materials.get(color);
+    if (!material) {
+      material = new THREE.MeshBasicMaterial({ color });
+      materials.set(color, material);
+    }
+    return material;
+  };
+
+  function makeTent(
+    x: number,
+    baseY: number,
+    width: number,
+    bodyHeight: number,
+    colorA: number,
+    colorB: number,
+    z: number,
+  ): THREE.Group {
+    const tent = new THREE.Group();
+    tent.name = "tent";
+    tent.position.set(x, baseY, z);
+
+    const stripes = 5;
+    const stripeWidth = width / stripes;
+    for (let i = 0; i < stripes; i++) {
+      const stripe = new THREE.Mesh(
+        unitBox,
+        materialFor(i % 2 === 0 ? colorA : colorB),
+      );
+      stripe.scale.set(stripeWidth, bodyHeight, 0.3);
+      stripe.position.set(-width / 2 + stripeWidth * (i + 0.5), bodyHeight / 2, 0);
+      tent.add(stripe);
+    }
+
+    const roofHeight = bodyHeight * 0.55;
+    const roof = new THREE.Mesh(unitCone, materialFor(colorB));
+    roof.scale.set(width * 0.72, roofHeight, 0.5);
+    roof.position.set(0, bodyHeight + roofHeight / 2, 0);
+    tent.add(roof);
+
+    const poleTopY = bodyHeight + roofHeight;
+    const pole = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.ink));
+    pole.scale.set(0.05, 0.5, 0.05);
+    pole.position.set(0, poleTopY + 0.2, 0);
+    tent.add(pole);
+
+    const flag = new THREE.Mesh(flagTriangle, materialFor(colorA));
+    flag.position.set(0.02, poleTopY + 0.44, 0);
+    tent.add(flag);
+
+    return tent;
+  }
+
+  function makeCloud(x: number, y: number, z: number, scale: number): THREE.Group {
+    const cloud = new THREE.Group();
+    cloud.name = "cloud";
+    cloud.position.set(x, y, z);
+    const puffs: [number, number, number][] = [
+      [0, 0, 0.55],
+      [-0.5, -0.08, 0.4],
+      [0.5, -0.08, 0.42],
+    ];
+    for (const [puffX, puffY, radius] of puffs) {
+      const puff = new THREE.Mesh(unitCircle, materialFor(CARNIVAL_COLORS.white));
+      puff.scale.set(radius * scale, radius * scale * 0.72, 1);
+      puff.position.set(puffX * scale, puffY * scale, 0);
+      cloud.add(puff);
+    }
+    return cloud;
+  }
+
+  // Far layer: sun, clouds, large striped tents.
+  const farLayer = new THREE.Group();
+  farLayer.name = "carnival-far";
+  farLayer.position.set(0, 0, -6);
+
+  const sun = new THREE.Mesh(unitCircle, materialFor(CARNIVAL_COLORS.yellow));
+  sun.name = "sun";
+  sun.scale.set(0.9, 0.9, 1);
+  sun.position.set(6.5, 4.4, 0);
+  farLayer.add(sun);
+  for (let i = 0; i < 8; i++) {
+    const ray = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.yellow));
+    const angle = (i / 8) * Math.PI * 2;
+    ray.scale.set(0.12, 0.45, 0.2);
+    ray.position.set(6.5 + Math.cos(angle) * 1.15, 4.4 + Math.sin(angle) * 1.15, 0);
+    ray.rotation.z = angle - Math.PI / 2;
+    farLayer.add(ray);
+  }
+  farLayer.add(makeCloud(-5.5, 4.6, 0, 1.2));
+  farLayer.add(makeCloud(1.5, 5.0, 0, 0.9));
+  for (const tentX of [-9, -3.5, 2, 7.5]) {
+    farLayer.add(
+      makeTent(tentX, -1.2, 3.4, 2.0, CARNIVAL_COLORS.pink, CARNIVAL_COLORS.white, 0),
+    );
+  }
+
+  // Mid layer: balloon clusters and bunting.
+  const midLayer = new THREE.Group();
+  midLayer.name = "carnival-mid";
+  midLayer.position.set(0, 0, -4);
+
+  const balloons: Balloon[] = [];
+  const balloonColors = [
+    CARNIVAL_COLORS.pink,
+    CARNIVAL_COLORS.lime,
+    CARNIVAL_COLORS.sky,
+    CARNIVAL_COLORS.yellow,
+    CARNIVAL_COLORS.purple,
+  ];
+  const balloonSpecs: [number, number][] = [
+    [-6.5, 3.4],
+    [-4.2, 4.6],
+    [-1.5, 3.0],
+    [1.2, 4.8],
+    [3.8, 3.6],
+    [5.6, 4.4],
+    [7.0, 2.9],
+  ];
+  for (const [index, [balloonX, balloonY]] of balloonSpecs.entries()) {
+    const balloonGroup = new THREE.Group();
+    balloonGroup.name = "balloon";
+    balloonGroup.position.set(balloonX, balloonY, 0);
+
+    const envelope = new THREE.Mesh(
+      unitSphere,
+      materialFor(balloonColors[index % balloonColors.length]),
+    );
+    envelope.scale.set(0.35, 0.45, 0.35);
+    envelope.position.set(0, 0.3, 0);
+    balloonGroup.add(envelope);
+
+    const knot = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.ink));
+    knot.scale.set(0.1, 0.1, 0.1);
+    knot.position.set(0, -0.18, 0);
+    balloonGroup.add(knot);
+
+    const string = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.ink));
+    string.scale.set(0.025, 0.75, 0.025);
+    string.position.set(0, -0.6, 0);
+    balloonGroup.add(string);
+
+    midLayer.add(balloonGroup);
+    balloons.push({
+      group: balloonGroup,
+      baseX: balloonX,
+      baseY: balloonY,
+      phase: index * 1.37,
+      speed: 0.9 + (index % 3) * 0.25,
+    });
+  }
+
+  const buntingColors = [
+    CARNIVAL_COLORS.pink,
+    CARNIVAL_COLORS.lime,
+    CARNIVAL_COLORS.sky,
+    CARNIVAL_COLORS.yellow,
+    CARNIVAL_COLORS.purple,
+  ];
+  for (let i = 0; i < 17; i++) {
+    const t = i / 16;
+    const buntX = -8 + t * 16;
+    const sag = Math.sin(t * Math.PI) * 0.55;
+    const bunting = new THREE.Mesh(
+      flagTriangle,
+      materialFor(buntingColors[i % buntingColors.length]),
+    );
+    bunting.scale.set(1.1, 1.6, 1);
+    bunting.rotation.z = -Math.PI / 2;
+    bunting.position.set(buntX, 4.7 - sag, 0);
+    midLayer.add(bunting);
+  }
+
+  // Near layer: smaller tents framing the playfield.
+  const nearLayer = new THREE.Group();
+  nearLayer.name = "carnival-near";
+  nearLayer.position.set(0, 0, -2.5);
+  const nearTentSpecs: [number, number, number][] = [
+    [-11, CARNIVAL_COLORS.sky, CARNIVAL_COLORS.white],
+    [-6.5, CARNIVAL_COLORS.lime, CARNIVAL_COLORS.cream],
+    [-1, CARNIVAL_COLORS.purple, CARNIVAL_COLORS.white],
+    [4, CARNIVAL_COLORS.pink, CARNIVAL_COLORS.skyLight],
+    [9, CARNIVAL_COLORS.yellow, CARNIVAL_COLORS.pink],
+  ];
+  for (const [tentX, colorA, colorB] of nearTentSpecs) {
+    nearLayer.add(makeTent(tentX, -1.2, 2.2, 1.3, colorA, colorB, 0));
+  }
+
+  const group = new THREE.Group();
+  group.name = "carnival";
+  group.add(farLayer, midLayer, nearLayer);
+
+  return { group, farLayer, midLayer, nearLayer, balloons };
+}
+
+export function updateCarnivalBackground(
+  bg: CarnivalBackground,
+  blobX: number,
+  elapsed: number,
+): void {
+  bg.farLayer.position.x = -blobX * PARALLAX_FAR;
+  bg.midLayer.position.x = -blobX * PARALLAX_MID;
+  bg.nearLayer.position.x = -blobX * PARALLAX_NEAR;
+
+  for (const balloon of bg.balloons) {
+    balloon.group.position.set(
+      balloon.baseX + Math.sin(elapsed * balloon.speed * 0.7 + balloon.phase) * 0.12,
+      balloon.baseY + Math.sin(elapsed * balloon.speed + balloon.phase) * 0.18,
+      balloon.group.position.z,
+    );
+  }
+}

@@ -1,11 +1,13 @@
-import * as THREE from "three";
-import { DOOR_RECT, PLATFORMS, SPAWN, TUNING } from "./config/tuning";
+import { TUNING } from "./config/tuning";
 import {
   createBodyState,
   stepBody,
   type BodyState,
   type RoleInput,
 } from "./physics/body";
+import { updateBlobVisual } from "./render/blob";
+import { updateCarnivalBackground } from "./render/carnival";
+import { createScene } from "./render/scene";
 
 declare global {
   interface Window {
@@ -16,6 +18,24 @@ declare global {
         simStepCount: number;
         steps: number;
         tick: number;
+        blobScaleX: number;
+        blobScaleY: number;
+        scaleX: number;
+        scaleY: number;
+        pupilOffsetX: number;
+        pupilOffsetY: number;
+      };
+      getRenderState: () => {
+        blobScaleX: number;
+        blobScaleY: number;
+        scaleX: number;
+        scaleY: number;
+        pupilOffsetX: number;
+        pupilOffsetY: number;
+        canvasWidth: number;
+        canvasHeight: number;
+        canvasClientWidth: number;
+        canvasClientHeight: number;
       };
       getStepCount: () => number;
     };
@@ -103,136 +123,49 @@ function attachInput(pressToPlay: HTMLElement | null): void {
   });
 }
 
-// --- Scene -----------------------------------------------------------------
-
-function createScene(): {
-  renderer: THREE.WebGLRenderer;
-  scene: THREE.Scene;
-  camera: THREE.OrthographicCamera;
-  blob: THREE.Group;
-  pupils: THREE.Mesh[];
-} {
-  const canvas = document.getElementById("game-canvas");
-  if (!(canvas instanceof HTMLCanvasElement)) {
-    throw new Error("game canvas missing");
-  }
-
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xfff3d6);
-
-  const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
-  camera.position.set(0, TUNING.VIEW_CENTER_Y, 10);
-  camera.lookAt(0, TUNING.VIEW_CENTER_Y, 0);
-
-  const fitCamera = (): void => {
-    const aspect =
-      window.innerHeight > 0 ? window.innerWidth / window.innerHeight : 1;
-    const halfWidth = TUNING.VIEW_WIDTH / 2;
-    const halfHeight = TUNING.VIEW_WIDTH / aspect / 2;
-    camera.left = -halfWidth;
-    camera.right = halfWidth;
-    camera.top = TUNING.VIEW_CENTER_Y + halfHeight;
-    camera.bottom = TUNING.VIEW_CENTER_Y - halfHeight;
-    camera.updateProjectionMatrix();
-  };
-  fitCamera();
-  window.addEventListener("resize", () => {
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-    fitCamera();
-  });
-
-  const lime = new THREE.MeshBasicMaterial({ color: 0x7ed321 });
-  for (const rect of PLATFORMS) {
-    const width = rect.maxX - rect.minX;
-    const height = rect.maxY - rect.minY;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, 1), lime);
-    mesh.position.set((rect.minX + rect.maxX) / 2, (rect.minY + rect.maxY) / 2, 0);
-    scene.add(mesh);
-  }
-
-  const doorGroup = new THREE.Group();
-  const doorWidth = DOOR_RECT.maxX - DOOR_RECT.minX;
-  const doorHeight = DOOR_RECT.maxY - DOOR_RECT.minY;
-  const doorCenterX = (DOOR_RECT.minX + DOOR_RECT.maxX) / 2;
-  const doorCenterY = (DOOR_RECT.minY + DOOR_RECT.maxY) / 2;
-  const frame = new THREE.Mesh(
-    new THREE.BoxGeometry(doorWidth, doorHeight, 0.6),
-    new THREE.MeshBasicMaterial({ color: 0x29b6f6 }),
-  );
-  frame.position.set(doorCenterX, doorCenterY, 0);
-  const panel = new THREE.Mesh(
-    new THREE.BoxGeometry(doorWidth - 0.3, doorHeight - 0.3, 0.2),
-    new THREE.MeshBasicMaterial({ color: 0x81d4fa }),
-  );
-  panel.position.set(doorCenterX, doorCenterY, 0.4);
-  const knob = new THREE.Mesh(
-    new THREE.CircleGeometry(0.09, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffc107 }),
-  );
-  knob.position.set(doorCenterX + 0.35, doorCenterY - 0.1, 0.55);
-  doorGroup.add(frame, panel, knob);
-  scene.add(doorGroup);
-
-  const blob = new THREE.Group();
-  blob.name = "player";
-  blob.position.set(SPAWN.x, SPAWN.y, 1);
-  const body = new THREE.Mesh(
-    new THREE.CircleGeometry(TUNING.BODY_HALF_W, 32),
-    new THREE.MeshBasicMaterial({ color: 0xff2e88 }),
-  );
-  blob.add(body);
-
-  const pupils: THREE.Mesh[] = [];
-  const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const pupilMaterial = new THREE.MeshBasicMaterial({ color: 0x26221c });
-  for (const eyeX of [-0.16, 0.16]) {
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.11, 24), eyeWhite);
-    eye.position.set(eyeX, 0.12, 0.1);
-    blob.add(eye);
-    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.05, 24), pupilMaterial);
-    pupil.position.set(eyeX, 0.12, 0.2);
-    pupil.userData.baseX = eyeX;
-    pupil.userData.baseY = 0.12;
-    blob.add(pupil);
-    pupils.push(pupil);
-  }
-  scene.add(blob);
-
-  return { renderer, scene, camera, blob, pupils };
-}
-
 // --- Boot + main loop ------------------------------------------------------
 
 const state: BodyState = createBodyState();
 
-const { renderer, scene, camera, blob, pupils } = createScene();
+const { canvas, renderer, scene, camera, blob, carnival } = createScene();
 const roomClearElement = document.getElementById("room-clear");
 attachInput(document.getElementById("press-to-play"));
+
+function renderFields() {
+  return {
+    blobScaleX: blob.group.scale.x,
+    blobScaleY: blob.group.scale.y,
+    scaleX: blob.group.scale.x,
+    scaleY: blob.group.scale.y,
+    pupilOffsetX: blob.pupilOffsetX,
+    pupilOffsetY: blob.pupilOffsetY,
+  };
+}
 
 window.__tandem = {
   getState: () => ({
     ...state,
+    ...renderFields(),
     simSteps: state.stepCount,
     simStep: state.stepCount,
     simStepCount: state.stepCount,
     steps: state.stepCount,
     tick: state.stepCount,
   }),
+  getRenderState: () => ({
+    ...renderFields(),
+    canvasWidth: canvas.width,
+    canvasHeight: canvas.height,
+    canvasClientWidth: canvas.clientWidth,
+    canvasClientHeight: canvas.clientHeight,
+  }),
   getStepCount: () => state.stepCount,
 };
 
 let lastTime = performance.now();
 let accumulator = 0;
-let squashTimer = 0;
+let elapsed = 0;
 let wasClear = false;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
-}
 
 function animate(now: number): void {
   requestAnimationFrame(animate);
@@ -250,35 +183,14 @@ function animate(now: number): void {
           jumpHeld: peekJumpHeld(),
           jumpPressed: false,
         };
-    const wasGrounded = state.grounded;
-    const vyBefore = state.vy;
     stepBody(state, input, TUNING.SIM_DT);
-    if (!wasGrounded && state.grounded && vyBefore < -3) {
-      squashTimer = 0.12;
-    }
     accumulator -= TUNING.SIM_DT;
     firstStep = false;
   }
 
-  if (squashTimer > 0) {
-    squashTimer = Math.max(0, squashTimer - frameSeconds);
-  }
-
-  blob.position.set(state.x, state.y, 1);
-  const lookX = peekAxis() * 0.03;
-  const lookY = clamp(state.vy * 0.004, -0.03, 0.03);
-  for (const pupil of pupils) {
-    pupil.position.set(
-      (pupil.userData.baseX as number) + lookX,
-      (pupil.userData.baseY as number) + lookY,
-      0.2,
-    );
-  }
-  const stretch = clamp(state.vy / 14, -1, 1) * 0.12;
-  const squash = squashTimer > 0 ? 0.18 * (squashTimer / 0.12) : 0;
-  const scaleY = clamp(1 + stretch - squash, 0.8, 1.2);
-  const scaleX = clamp(1 - (scaleY - 1) * 0.5, 0.9, 1.1);
-  blob.scale.set(scaleX, scaleY, 1);
+  elapsed += frameSeconds;
+  updateBlobVisual(blob, state, peekAxis(), frameSeconds);
+  updateCarnivalBackground(carnival, state.x, elapsed);
 
   if (state.clear && !wasClear) {
     roomClearElement?.removeAttribute("hidden");
