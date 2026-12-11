@@ -1,7 +1,4 @@
-import {
-  createBotObservation,
-  createBotPartner,
-} from "../bot/botPartner";
+import { createBotPartner } from "../bot/botPartner";
 import { TUNING } from "../config/tuning";
 import {
   combineRoleInputs,
@@ -20,6 +17,7 @@ import {
 } from "../physics/body";
 import { createWorldState, stepWorld, type WorldState } from "../physics/world";
 import { ROOM_DEFS, worldDefForRoom, type RoomDef } from "../rooms/roomDefs";
+import { stepCoopWorld } from "../sim/coopStep";
 
 /**
  * Scripted-input verification runner (issue #14): proves every room is
@@ -81,10 +79,11 @@ function freshRun(room: RoomDef): { world: WorldState; body: BodyState } {
 }
 
 /**
- * Records a bot-both run as role-addressed frames, mirroring the
- * per-step loop in `main.ts`: one shared observation per step, death
- * routing to the bot partners, and source rebuilds on swap events.
- * Partners are silent (no `onBark`) so recording never touches audio.
+ * Records a bot-both run as role-addressed frames through the shared
+ * `stepCoopWorld` harness `main.ts` runs (#55): one shared observation
+ * per step, death routing to the bot partners, and source rebuilds on
+ * swap events. Partners are silent (no `onBark`) so recording never
+ * touches audio.
  */
 export function recordBotScript(room: RoomDef): RecordedScript {
   const { world, body } = freshRun(room);
@@ -103,6 +102,20 @@ export function recordBotScript(room: RoomDef): RecordedScript {
     undefined,
     hopPartner,
   );
+  const rebuildSources = (): void => {
+    steerSource = createRoleSource(
+      "steer",
+      assignments.steer,
+      undefined,
+      steerPartner,
+    );
+    hopSource = createRoleSource(
+      "hop",
+      assignments.hop,
+      undefined,
+      hopPartner,
+    );
+  };
 
   const steerFrames: RoleInput[] = [];
   const hopFrames: RoleInput[] = [];
@@ -111,14 +124,22 @@ export function recordBotScript(room: RoomDef): RecordedScript {
 
   for (let step = 0; step < VERIFY_MAX_STEPS && !body.clear; step++) {
     steps = step + 1;
-    const observation = createBotObservation(
+    const { steerInput, hopInput } = stepCoopWorld({
       world,
       body,
-      room.botWaypoints,
-      TUNING.SIM_DT,
-    );
-    const steerInput = steerSource.sample(observation);
-    const hopInput = hopSource.sample(observation);
+      assignments,
+      steerSource,
+      hopSource,
+      steerPartner,
+      hopPartner,
+      options: {
+        waypoints: room.botWaypoints,
+        onSwap: () => {
+          swaps++;
+          rebuildSources();
+        },
+      },
+    });
     steerFrames.push({
       axis: steerInput.axis,
       jumpHeld: false,
@@ -129,42 +150,6 @@ export function recordBotScript(room: RoomDef): RecordedScript {
       jumpHeld: hopInput.jumpHeld,
       jumpPressed: hopInput.jumpPressed,
     });
-    const input = combineRoleInputs(steerInput, hopInput);
-    const events = stepWorld(world, body, input, TUNING.SIM_DT);
-    for (const event of events) {
-      if (event.type === "death") {
-        // Mirror `main.ts`: the first active bot partner handles the
-        // death, the second only drops its jump timers.
-        let barked = false;
-        if (assignments.steer.kind === "bot") {
-          steerPartner.handleWorldEvent(event);
-          barked = true;
-        }
-        if (assignments.hop.kind === "bot") {
-          if (barked) {
-            hopPartner.clearJumpTimers();
-          } else {
-            hopPartner.handleWorldEvent(event);
-          }
-        }
-      }
-      if (event.type === "swap") {
-        swaps++;
-        swapRoleAssignments(assignments);
-        steerSource = createRoleSource(
-          "steer",
-          assignments.steer,
-          undefined,
-          steerPartner,
-        );
-        hopSource = createRoleSource(
-          "hop",
-          assignments.hop,
-          undefined,
-          hopPartner,
-        );
-      }
-    }
   }
 
   return {
