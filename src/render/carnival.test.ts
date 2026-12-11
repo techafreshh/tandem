@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import {
+  ACCENT_COLORS,
+  CARNIVAL_COLORS,
   createCarnivalBackground,
   updateCarnivalBackground,
   PARALLAX_FAR,
@@ -25,6 +27,45 @@ describe("procedural carnival palette", () => {
     expect(materials.length).toBeGreaterThan(0);
     const nonBlack = [...colors].filter((color) => color !== 0x000000);
     expect(nonBlack.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe("shared accent cycle", () => {
+  it("exports the CARNIVAL_COLORS sequence in order", () => {
+    expect(ACCENT_COLORS).toEqual([
+      CARNIVAL_COLORS.pink,
+      CARNIVAL_COLORS.lime,
+      CARNIVAL_COLORS.sky,
+      CARNIVAL_COLORS.yellow,
+      CARNIVAL_COLORS.purple,
+    ]);
+  });
+
+  it("colors each balloon envelope from the cycle by index", () => {
+    const bg = createCarnivalBackground();
+    for (const [index, balloon] of bg.balloons.entries()) {
+      const envelope = balloon.group.children.find(
+        (child): child is THREE.Mesh =>
+          child instanceof THREE.Mesh &&
+          child.geometry instanceof THREE.SphereGeometry,
+      );
+      if (!envelope) throw new Error(`balloon ${index} envelope missing`);
+      const material = envelope.material as THREE.MeshBasicMaterial;
+      expect(material.color.getHex()).toBe(
+        ACCENT_COLORS[index % ACCENT_COLORS.length],
+      );
+    }
+  });
+
+  it("uses the accent set for the merged bunting in the mid layer", () => {
+    const bg = createCarnivalBackground();
+    const colors = new Set<number>();
+    for (const child of bg.midLayer.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const material = child.material as THREE.MeshBasicMaterial;
+      colors.add(material.color.getHex());
+    }
+    expect(colors).toEqual(new Set<number>(ACCENT_COLORS));
   });
 });
 

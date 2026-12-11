@@ -18,8 +18,8 @@ export const CARNIVAL_COLORS = {
   ink: 0x26221c,
 } as const;
 
-/** Accent cycle shared by balloons and bunting. */
-const ACCENT_COLORS = [
+/** Accent cycle shared by balloons, bunting, and confetti. */
+export const ACCENT_COLORS = [
   CARNIVAL_COLORS.pink,
   CARNIVAL_COLORS.lime,
   CARNIVAL_COLORS.sky,
