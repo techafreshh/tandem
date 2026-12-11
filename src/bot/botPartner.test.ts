@@ -11,6 +11,7 @@ import { createBotObservation, createBotPartner, mulberry32 } from "./botPartner
 
 const DT = TUNING.SIM_DT;
 const room1 = ROOM_DEFS[0];
+const room3 = ROOM_DEFS[2];
 
 function room1Setup(): { world: ReturnType<typeof createWorldState>; body: BodyState } {
   const world = createWorldState(worldDefForRoom(room1));
@@ -24,6 +25,20 @@ function observe(
   body: BodyState,
 ) {
   return createBotObservation(world, body, room1.botWaypoints, DT);
+}
+
+function room3Setup(): { world: ReturnType<typeof createWorldState>; body: BodyState } {
+  const world = createWorldState(worldDefForRoom(room3));
+  const body = createBodyState();
+  resetBodyForRestart(body, world.def.spawn);
+  return { world, body };
+}
+
+function observeRoom3(
+  world: ReturnType<typeof createWorldState>,
+  body: BodyState,
+) {
+  return createBotObservation(world, body, room3.botWaypoints, DT);
 }
 
 describe("mulberry32", () => {
@@ -77,6 +92,63 @@ describe("STEER bot partner", () => {
     }
     expect(axes.size).toBeGreaterThanOrEqual(2);
     expect(axes.has(0) || axes.has(-1)).toBe(true);
+  });
+
+  it("holds axis 0 during a spring rise toward an overhead ledge (Room 3)", () => {
+    const { world, body } = room3Setup();
+    // Right-spring launch point: rising at spring velocity under the
+    // right ledge's west face, aiming for its top.
+    body.x = 3.55;
+    body.y = 0.59;
+    body.vy = TUNING.SPRING_VELOCITY;
+    body.grounded = false;
+    const steer = createBotPartner("steer");
+    expect(steer.sample(observeRoom3(world, body)).axis).toBe(0);
+
+    // Negative control: an ordinary jump velocity must not latch.
+    body.vy = 13.8;
+    const jumpSteer = createBotPartner("steer");
+    expect(jumpSteer.sample(observeRoom3(world, body)).axis).toBe(1);
+
+    // Negative control: spring velocity while grounded at open sky
+    // must not hold either (grounding clears the latch).
+    body.x = 1.0;
+    body.y = 0.45;
+    body.vy = TUNING.SPRING_VELOCITY;
+    body.grounded = true;
+    const groundedSteer = createBotPartner("steer");
+    expect(groundedSteer.sample(observeRoom3(world, body)).axis).toBe(1);
+  });
+
+  it("both-bot run clears Room 3 Springs within 60 s sim time", () => {
+    const { world, body } = room3Setup();
+    const steer = createBotPartner("steer");
+    const hop = createBotPartner("hop");
+    let steps = 0;
+    for (let step = 0; step < 3600 && !body.clear; step++) {
+      steps = step + 1;
+      const observation = observeRoom3(world, body);
+      const steerInput = steer.sample(observation);
+      const hopInput = hop.sample(observation);
+      const events = stepWorld(
+        world,
+        body,
+        {
+          axis: steerInput.axis,
+          jumpHeld: hopInput.jumpHeld,
+          jumpPressed: hopInput.jumpPressed,
+        },
+        DT,
+      );
+      for (const event of events) {
+        if (event.type === "death") {
+          steer.handleWorldEvent(event);
+          hop.clearJumpTimers();
+        }
+      }
+    }
+    expect(body.clear).toBe(true);
+    expect(steps).toBeLessThanOrEqual(3600);
   });
 });
 
