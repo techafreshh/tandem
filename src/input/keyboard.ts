@@ -33,7 +33,8 @@ export function createKeyboardState(): KeyboardState {
 }
 
 export function keyCodeFor(event: KeyEventLike): string {
-  if (event.code) return event.code;
+  // Numpad Enter collapses to the canonical Enter code (#53).
+  if (event.code) return event.code === "NumpadEnter" ? "Enter" : event.code;
   // Fallback for synthetic events that only set `key`.
   switch (event.key) {
     case "a":
@@ -75,9 +76,9 @@ export function isPauseToggleCode(code: string): boolean {
   return code === "Escape" || code === "KeyP";
 }
 
-/** Enter is the documented PRESS TO PLAY start key (issue #13). */
+/** Main or numpad Enter is the PRESS TO PLAY start key (issues #13, #53). */
 export function isStartCode(code: string): boolean {
-  return code === "Enter";
+  return code === "Enter" || code === "NumpadEnter";
 }
 
 export function isMuteToggleCode(code: string): boolean {
