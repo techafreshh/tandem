@@ -52,6 +52,47 @@ describe("cabinet text", () => {
   });
 });
 
+describe("party composition strings (issue #13)", () => {
+  it("solo+bot with human STEER: P1 steer, BOT hop, no solo text", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "steer");
+    expect(steerCabinetText(assignments)).toBe("P1 — STEER");
+    expect(hopCabinetText(assignments)).toBe("BOT — HOP");
+    expect(hudLabelText("steer", assignments)).toBe("you = STEER (P1)");
+    expect(hudLabelText("hop", assignments)).toBe("BOT = HOP");
+    expect(soloBothText(assignments)).toBe("");
+  });
+
+  it("solo+bot with human HOP: BOT steer, P2 hop, no solo text", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "hop");
+    expect(steerCabinetText(assignments)).toBe("BOT — STEER");
+    expect(hopCabinetText(assignments)).toBe("P2 — HOP");
+    expect(hudLabelText("steer", assignments)).toBe("BOT = STEER");
+    expect(hudLabelText("hop", assignments)).toBe("you = HOP (P2)");
+    expect(soloBothText(assignments)).toBe("");
+  });
+
+  it("2P: P1 steer and P2 hop with no BOT string anywhere", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "hop");
+    claimRole(assignments, "steer");
+    expect(steerCabinetText(assignments)).toBe("P1 — STEER");
+    expect(hopCabinetText(assignments)).toBe("P2 — HOP");
+    expect(hudLabelText("steer", assignments)).toBe("you = STEER (P1)");
+    expect(hudLabelText("hop", assignments)).toBe("you = HOP (P2)");
+    expect(soloBothText(assignments)).toBe("");
+    const all = [
+      steerCabinetText(assignments),
+      hopCabinetText(assignments),
+      hudLabelText("steer", assignments),
+      hudLabelText("hop", assignments),
+      soloBothText(assignments),
+    ].join(" ");
+    expect(all).not.toContain("BOT");
+  });
+});
+
 describe("HUD labels", () => {
   it("shows you = ROLE (Pn) for claimed roles and BOT = ROLE otherwise", () => {
     const assignments = createRoleAssignments();

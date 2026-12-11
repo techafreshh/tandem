@@ -45,6 +45,8 @@ export function keyCodeFor(event: KeyEventLike): string {
     case "m":
     case "M":
       return "KeyM";
+    case "Enter":
+      return "Enter";
     case "ArrowLeft":
     case "ArrowRight":
     case "ArrowUp":
@@ -57,6 +59,11 @@ export function keyCodeFor(event: KeyEventLike): string {
 
 export function isPauseToggleCode(code: string): boolean {
   return code === "Escape" || code === "KeyP";
+}
+
+/** Enter is the documented PRESS TO PLAY start key (issue #13). */
+export function isStartCode(code: string): boolean {
+  return code === "Enter";
 }
 
 export function isMuteToggleCode(code: string): boolean {
@@ -134,6 +141,7 @@ export interface KeyboardCallbacks {
   onFirstKey?: () => void;
   onPauseToggle?: () => void;
   onMuteToggle?: () => void;
+  onStart?: () => void;
 }
 
 /** Thin DOM wiring: all state logic lives in the pure functions above. */
@@ -150,6 +158,7 @@ export function attachKeyboard(
     if (claimedRole) callbacks.onClaim?.(claimedRole);
     if (!event.repeat && isPauseToggleCode(code)) callbacks.onPauseToggle?.();
     if (!event.repeat && isMuteToggleCode(code)) callbacks.onMuteToggle?.();
+    if (!event.repeat && isStartCode(code)) callbacks.onStart?.();
   };
   const onKeyUp = (event: KeyboardEvent): void => {
     const code = keyCodeFor(event);

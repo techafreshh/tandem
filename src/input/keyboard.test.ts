@@ -7,6 +7,7 @@ import {
   hopHeld,
   isMuteToggleCode,
   isPauseToggleCode,
+  isStartCode,
   keyCodeFor,
   keyDownState,
   keyUpState,
@@ -162,6 +163,46 @@ describe("attachKeyboard mute toggle", () => {
     expect(toggles).toBe(1);
     keydown(event("KeyA"));
     expect(toggles).toBe(1);
+  });
+});
+
+describe("start code (Enter / PRESS TO PLAY)", () => {
+  it("Enter is the start code, others are not, and it claims no role", () => {
+    expect(isStartCode("Enter")).toBe(true);
+    expect(isStartCode("Space")).toBe(false);
+    expect(isStartCode("KeyD")).toBe(false);
+    expect(isStartCode("")).toBe(false);
+    const state = createKeyboardState();
+    expect(keyCodeFor({ key: "Enter" })).toBe("Enter");
+    expect(keyDownState(state, { code: "Enter" }).claimedRole).toBeNull();
+    expect(keyDownState(state, { key: "Enter" }).claimedRole).toBeNull();
+    expect(roleForCode("Enter")).toBeNull();
+  });
+});
+
+describe("attachKeyboard start", () => {
+  it("fires onStart once per non-repeat Enter keydown", () => {
+    const listeners = new Map<string, (event: never) => void>();
+    const fakeWindow = {
+      addEventListener: (type: string, fn: (event: never) => void) =>
+        listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    };
+    let starts = 0;
+    attachKeyboard(fakeWindow as unknown as Window, createKeyboardState(), {
+      onStart: () => starts++,
+    });
+    const keydown = listeners.get("keydown")!;
+    const event = (code: string, repeat = false) =>
+      ({ code, repeat, preventDefault: () => {} }) as never;
+    keydown(event("Enter"));
+    expect(starts).toBe(1);
+    keydown(event("Enter", true));
+    expect(starts).toBe(1);
+    keydown(event("KeyA"));
+    expect(starts).toBe(1);
+    keydown(event("Enter"));
+    expect(starts).toBe(2);
   });
 });
 
