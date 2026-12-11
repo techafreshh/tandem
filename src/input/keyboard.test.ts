@@ -133,6 +133,124 @@ describe("attachKeyboard pause toggle", () => {
   });
 });
 
+describe("attachKeyboard Space on focused buttons (#28)", () => {
+  function setup(fakeDocument?: { activeElement: unknown }) {
+    const listeners = new Map<string, (event: never) => void>();
+    const fakeWindow = {
+      addEventListener: (type: string, fn: (event: never) => void) =>
+        listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+      ...(fakeDocument ? { document: fakeDocument } : {}),
+    };
+    const state = createKeyboardState();
+    const counts = { preventDefault: 0, claims: 0, firstKeys: 0, pauses: 0 };
+    attachKeyboard(fakeWindow as unknown as Window, state, {
+      onClaim: () => counts.claims++,
+      onFirstKey: () => counts.firstKeys++,
+      onPauseToggle: () => counts.pauses++,
+    });
+    const event = (code: string, target?: unknown) =>
+      ({
+        code,
+        repeat: false,
+        ...(target !== undefined ? { target } : {}),
+        preventDefault: () => counts.preventDefault++,
+      }) as never;
+    return {
+      state,
+      counts,
+      fakeWindow,
+      event,
+      keydown: listeners.get("keydown")!,
+      keyup: listeners.get("keyup")!,
+    };
+  }
+
+  it("Space on a button target is not preventDefaulted and queues no hop", () => {
+    const { state, counts, event, keydown, keyup } = setup();
+    const button = { tagName: "BUTTON" };
+    keydown(event("Space", button));
+    expect(counts.preventDefault).toBe(0);
+    expect(consumeHopPressed(state)).toBe(false);
+    expect(hopHeld(state)).toBe(false);
+    expect(counts.claims).toBe(0);
+    expect(counts.firstKeys).toBe(0);
+    keyup(event("Space", button));
+    expect(counts.preventDefault).toBe(0);
+    expect(hopHeld(state)).toBe(false);
+  });
+
+  it("Space via child of a button (closest) also activates natively", () => {
+    const { state, counts, event, keydown, keyup } = setup();
+    const child = {
+      tagName: "SPAN",
+      closest: (selector: string) =>
+        selector === "button" ? { tagName: "BUTTON" } : null,
+    };
+    keydown(event("Space", child));
+    keyup(event("Space", child));
+    expect(counts.preventDefault).toBe(0);
+    expect(consumeHopPressed(state)).toBe(false);
+    expect(hopHeld(state)).toBe(false);
+  });
+
+  it("Space dispatched on window activates the activeElement button", () => {
+    const { state, counts, event, keydown, keyup, fakeWindow } = setup({
+      activeElement: { tagName: "BUTTON" },
+    });
+    keydown(event("Space", fakeWindow));
+    expect(counts.preventDefault).toBe(0);
+    expect(consumeHopPressed(state)).toBe(false);
+    expect(hopHeld(state)).toBe(false);
+    expect(counts.claims).toBe(0);
+    expect(counts.firstKeys).toBe(0);
+    keyup(event("Space", fakeWindow));
+    expect(counts.preventDefault).toBe(0);
+  });
+
+  it("Space with no button focused still preventDefaults and queues a hop", () => {
+    const { state, counts, event, keydown, keyup } = setup();
+    const body = { tagName: "BODY" };
+    keydown(event("Space", body));
+    expect(counts.preventDefault).toBe(1);
+    expect(consumeHopPressed(state)).toBe(true);
+    expect(hopHeld(state)).toBe(true);
+    keyup(event("Space", body));
+    expect(counts.preventDefault).toBe(2);
+    expect(hopHeld(state)).toBe(false);
+  });
+
+  it("Space on a disabled button remains gameplay", () => {
+    const { state, counts, event, keydown, keyup } = setup();
+    const button = { tagName: "BUTTON", disabled: true };
+    keydown(event("Space", button));
+    expect(counts.preventDefault).toBe(1);
+    expect(consumeHopPressed(state)).toBe(true);
+    keyup(event("Space", button));
+    expect(counts.preventDefault).toBe(2);
+  });
+
+  it("Escape on a button still fires onPauseToggle (Space-only exemption)", () => {
+    const { counts, event, keydown } = setup();
+    keydown(event("Escape", { tagName: "BUTTON" }));
+    expect(counts.pauses).toBe(1);
+    expect(counts.preventDefault).toBe(0);
+  });
+
+  it("Space keyup on a button still clears a stale held Space", () => {
+    const { state, counts, event, keydown, keyup } = setup();
+    const body = { tagName: "BODY" };
+    keydown(event("Space", body));
+    expect(hopHeld(state)).toBe(true);
+    counts.preventDefault = 0;
+    // Focus moved to a button mid-press; keyup must not preventDefault
+    // (lets native click dispatch) but must clear the held code.
+    keyup(event("Space", { tagName: "BUTTON" }));
+    expect(counts.preventDefault).toBe(0);
+    expect(hopHeld(state)).toBe(false);
+  });
+});
+
 describe("mute toggle codes", () => {
   it("KeyM is the mute toggle, others are not, and it claims no role", () => {
     expect(isMuteToggleCode("KeyM")).toBe(true);
