@@ -12,9 +12,12 @@ import {
 } from "./input/keyboard";
 import {
   claimRole,
+  cloneRoleAssignments,
   combineRoleInputs,
   createRoleAssignments,
   createRoleSource,
+  sourceOwnerLabel,
+  swapRoleAssignments,
   type RoleSource,
 } from "./input/roles";
 import {
@@ -37,7 +40,7 @@ import { createDoorVisual, createScene, disposeGroup } from "./render/scene";
 import { createToysVisual, updateToysVisual, type ToysVisual } from "./render/toys";
 import { createSaveStore, type SaveV1 } from "./save/save";
 import { mountHud } from "./ui/hud";
-import { mountLobby } from "./ui/lobby";
+import { hudLabelText, mountLobby } from "./ui/lobby";
 import { isRoomUnlocked, mountMap } from "./ui/map";
 import {
   modeAfterPauseToggle,
@@ -67,6 +70,12 @@ declare global {
         confettiActive: number;
         steerSource: string;
         hopSource: string;
+        steerPlayer: number | null;
+        hopPlayer: number | null;
+        steerOwner: string;
+        hopOwner: string;
+        rolesSwapped: boolean;
+        swapBannerVisible: boolean;
         soloBoth: boolean;
         gameMode: GameMode;
         paused: boolean;
@@ -154,6 +163,8 @@ let doorGroup: ReturnType<typeof createDoorVisual> = initialDoor;
 
 const keyboard = createKeyboardState();
 const assignments = createRoleAssignments();
+// Owners as of the last lobby claim; a restart restores these pre-swap owners.
+let baselineAssignments = cloneRoleAssignments(assignments);
 const lobby = mountLobby(assignments);
 
 let mode: GameMode = "room";
@@ -260,6 +271,13 @@ function startRoom(roomIndex: number): void {
 
 function resetRun(): void {
   resetWorldState(world, state);
+  const restored = cloneRoleAssignments(baselineAssignments);
+  assignments.steer = restored.steer;
+  assignments.hop = restored.hop;
+  assignments.soloBoth = restored.soloBoth;
+  rebuildRoleSources();
+  lobby.update(assignments);
+  hud.hideSwapBanner();
   resetBodyForRestart(state, world.def.spawn);
   runTimeSeconds = 0;
   starsCollected = 0;
@@ -274,6 +292,8 @@ function resetRun(): void {
     timeSeconds: runTimeSeconds,
     stars: starsCollected,
     roomName: currentRoom().name,
+    steerLabel: hudLabelText("steer", assignments),
+    hopLabel: hudLabelText("hop", assignments),
   });
 }
 
@@ -301,6 +321,7 @@ attachKeyboard(window, keyboard, {
   },
   onClaim: (role) => {
     claimRole(assignments, role);
+    baselineAssignments = cloneRoleAssignments(assignments);
     rebuildRoleSources();
     lobby.update(assignments);
   },
@@ -353,6 +374,12 @@ window.__tandem = {
     tick: state.stepCount,
     steerSource: assignments.steer.kind,
     hopSource: assignments.hop.kind,
+    steerPlayer: assignments.steer.kind === "human" ? assignments.steer.player : null,
+    hopPlayer: assignments.hop.kind === "human" ? assignments.hop.player : null,
+    steerOwner: sourceOwnerLabel(assignments.steer),
+    hopOwner: sourceOwnerLabel(assignments.hop),
+    rolesSwapped: world.counters.swapEvents % 2 === 1,
+    swapBannerVisible: hud.isSwapBannerVisible(),
     soloBoth: assignments.soloBoth,
     gameMode: mode,
     paused: mode === "paused",
@@ -446,6 +473,14 @@ function animate(now: number): void {
         toys.handleEvent(event);
         audio.handleWorldEvent(event);
         if (event.type === "star") starsCollected = event.stars;
+        if (event.type === "swap") {
+          swapRoleAssignments(assignments);
+          rebuildRoleSources();
+          lobby.update(assignments);
+          hud.showSwapBanner();
+          // Resample from the new owners on the next step of this frame.
+          frameInput = null;
+        }
       }
       accumulator -= TUNING.SIM_DT;
     }
@@ -483,6 +518,8 @@ function animate(now: number): void {
     timeSeconds: runTimeSeconds,
     stars: starsCollected,
     roomName: currentRoom().name,
+    steerLabel: hudLabelText("steer", assignments),
+    hopLabel: hudLabelText("hop", assignments),
   });
 
   renderer.render(scene, camera);

@@ -75,7 +75,7 @@ export interface WorldDef {
   checkpoints: CheckpointDef[];
   cannons: CannonDef[];
   stars: StarDef[];
-  /** X positions triggering a role swap (rooms 7/9/10; data only until #11). */
+  /** X positions of the role-swap triggers (rooms 7/9/10; consumed by `stepWorld`). */
   swapAtX: number[];
   spawn: { x: number; y: number };
   door: Rect;

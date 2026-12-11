@@ -6,9 +6,9 @@ import {
 } from "../input/roles";
 
 function cabinetText(source: InputSource, roleLabel: "STEER" | "HOP"): string {
-  return source.kind === "human"
-    ? `P${source.player} — ${roleLabel}`
-    : `BOT — ${roleLabel}`;
+  if (source.kind === "human") return `P${source.player} — ${roleLabel}`;
+  if (source.kind === "script") return `SCRIPT — ${roleLabel}`;
+  return `BOT — ${roleLabel}`;
 }
 
 export function steerCabinetText(assignments: RoleAssignments): string {
@@ -24,9 +24,10 @@ export function hudLabelText(
   assignments: RoleAssignments,
 ): string {
   const label = role === "steer" ? "STEER" : "HOP";
-  return assignments[role].kind === "human"
-    ? `you = ${label}`
-    : `BOT = ${label}`;
+  const source = assignments[role];
+  if (source.kind === "human") return `you = ${label} (P${source.player})`;
+  if (source.kind === "script") return `SCRIPT = ${label}`;
+  return `BOT = ${label}`;
 }
 
 export function soloBothText(assignments: RoleAssignments): string {
