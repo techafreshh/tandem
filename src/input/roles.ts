@@ -1,0 +1,125 @@
+import type { RoleInput } from "../physics/body";
+import {
+  consumeHopPressed,
+  hopHeld,
+  steerAxis,
+  type KeyboardState,
+} from "./keyboard";
+
+export type { RoleInput };
+
+export type RoleId = "steer" | "hop";
+export type PlayerId = 1 | 2;
+export type InputSourceKind = "human" | "bot" | "script";
+
+export const INPUT_SOURCE_KINDS: readonly InputSourceKind[] = [
+  "human",
+  "bot",
+  "script",
+];
+
+/**
+ * Who drives a role (PRD §10 seam). The `bot` kind is an idle stub until
+ * the bot slice gives it a partner heuristic; `script` walks `frames`.
+ */
+export type InputSource =
+  | { kind: "human"; player: PlayerId }
+  | { kind: "bot" }
+  | { kind: "script"; frames: RoleInput[] };
+
+export interface RoleAssignments {
+  steer: InputSource;
+  hop: InputSource;
+  soloBoth: boolean;
+}
+
+const IDLE: RoleInput = { axis: 0, jumpHeld: false, jumpPressed: false };
+
+export function createRoleAssignments(): RoleAssignments {
+  return { steer: { kind: "bot" }, hop: { kind: "bot" }, soloBoth: false };
+}
+
+/**
+ * Claims an unclaimed (bot) role for a human. Repeat claims are no-ops.
+ * STEER always belongs to P1. HOP belongs to P2 unless P1 already claimed
+ * STEER in this session, in which case the same person holds both roles.
+ */
+export function claimRole(
+  assignments: RoleAssignments,
+  role: RoleId,
+): InputSource {
+  const current = assignments[role];
+  if (current.kind === "human") return current;
+
+  if (role === "steer") {
+    assignments.steer = { kind: "human", player: 1 };
+    return assignments.steer;
+  }
+
+  const steer = assignments.steer;
+  if (steer.kind === "human" && steer.player === 1) {
+    assignments.hop = { kind: "human", player: 1 };
+    assignments.soloBoth = true;
+  } else {
+    assignments.hop = { kind: "human", player: 2 };
+  }
+  return assignments.hop;
+}
+
+export interface RoleSource {
+  kind: InputSourceKind;
+  role: RoleId;
+  sample: () => RoleInput;
+}
+
+/** Builds the sampler that drives one role from its input source. */
+export function createRoleSource(
+  role: RoleId,
+  source: InputSource,
+  keyboard?: KeyboardState,
+): RoleSource {
+  if (source.kind === "script") {
+    const frames = source.frames;
+    let index = 0;
+    return {
+      kind: "script",
+      role,
+      sample: () => (index < frames.length ? frames[index++] : { ...IDLE }),
+    };
+  }
+
+  if (source.kind === "human" && keyboard) {
+    if (role === "steer") {
+      return {
+        kind: "human",
+        role,
+        sample: () => ({
+          axis: steerAxis(keyboard),
+          jumpHeld: false,
+          jumpPressed: false,
+        }),
+      };
+    }
+    return {
+      kind: "human",
+      role,
+      sample: () => ({
+        axis: 0,
+        jumpHeld: hopHeld(keyboard),
+        jumpPressed: consumeHopPressed(keyboard),
+      }),
+    };
+  }
+
+  // Bot stub (and human without a keyboard): idle until driven for real.
+  return { kind: source.kind, role, sample: () => ({ ...IDLE }) };
+}
+
+/** Merges the two role samplers into the single input the body consumes. */
+export function combineRoleInputs(steer: RoleInput, hop: RoleInput): RoleInput {
+  return {
+    axis: steer.axis,
+    jumpHeld: hop.jumpHeld,
+    jumpPressed: hop.jumpPressed,
+  };
+}
