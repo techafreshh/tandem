@@ -23,6 +23,32 @@ npm run build
 
 The production build is emitted to `dist/`.
 
+## Ship the production zip
+
+`npm run build` is the ship command: it type-checks, builds to `dist/`,
+and packs `tandem.zip` at the repo root with `index.html` at the archive
+root (no leading folder), followed by `CREDITS` and the `assets/` files.
+To re-zip an existing `dist/` without rebuilding, run `npm run package`.
+
+Check the artifact before submitting:
+
+```sh
+unzip -l tandem.zip   # first entry must be exactly `index.html`
+unzip -t tandem.zip   # CRC OK for every entry
+```
+
+Serve the unzipped folder with any static server and verify the shipped
+build, e.g.:
+
+```sh
+unzip tandem.zip -d /tmp/tandem-ship
+python3 -m http.server 8123 --directory /tmp/tandem-ship
+```
+
+Then load `http://localhost:8123/?verify=1` — the production build must
+report `VERIFY: 10/10 PASS` with zero console errors (`?verify=1` runs the
+same scripted campaign suite as `npm test`).
+
 ## Audio
 
 Synth-only, no bundled audio assets.
