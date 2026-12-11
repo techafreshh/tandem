@@ -158,12 +158,23 @@ export function recordRoundWin(
   };
 }
 
+/**
+ * Clears per-round star bookkeeping. Round resets re-arm every star in
+ * both twin worlds, so the same star must be collectible (and burst-
+ * granting) again in the next round — ids are per-round, not per-match.
+ */
+export function clearCollectedStarIds(match: VersusMatch): void {
+  match.collectedStarIds.p1 = [];
+  match.collectedStarIds.p2 = [];
+}
+
 /** Advances to the next round (no-op once the match is decided). */
 export function nextRound(match: VersusMatch): VersusMatch {
   if (match.winner !== null) return match;
   match.round++;
   match.roundDecided = false;
   match.roundWinner = null;
+  clearCollectedStarIds(match);
   syncScoreFields(match);
   return match;
 }
@@ -172,6 +183,7 @@ export function nextRound(match: VersusMatch): VersusMatch {
 export function replayRound(match: VersusMatch): VersusMatch {
   match.roundDecided = false;
   match.roundWinner = null;
+  clearCollectedStarIds(match);
   syncScoreFields(match);
   return match;
 }

@@ -70,6 +70,7 @@ import { mountResults } from "./ui/results";
 import {
   applyBubbleWrap,
   bubbleWrapFor,
+  clearCollectedStarIds,
   createVersusMatch,
   leaderPlayer,
   nextRound,
@@ -358,7 +359,10 @@ const hud = mountHud();
 const pause = mountPause({
   onResume: () => closePause(),
   onRestart: () => {
-    if (inVersus) resetVersusRound(true);
+    // A decided match cannot be round-reset (stepping stays frozen
+    // under the sticky result banner), so restart starts a rematch.
+    if (inVersus && versusMatch.winner) startVersus();
+    else if (inVersus) resetVersusRound(true);
     else resetRun();
   },
   onQuit: () => openMap(),
@@ -479,6 +483,10 @@ function exitVersus(): void {
 
 /** Round reset: both bodies/worlds fresh at spawn; match scores kept. */
 function resetVersusRound(snapCamera: boolean): void {
+  // Worlds re-arm their stars below, so per-round star ids must clear
+  // here too — this is also the pause-restart path, which never calls
+  // nextRound/replayRound.
+  clearCollectedStarIds(versusMatch);
   resetWorldState(world, state);
   resetBodyForRestart(state, world.def.spawn);
   resetWorldState(p2World, p2State);
@@ -699,6 +707,10 @@ function resetRun(): void {
 function startFromLobby(): void {
   if (mode === "paused" || mode === "map") return;
   lobby.dismissPressToPlay();
+  if (inVersus && versusMatch.winner) {
+    startVersus();
+    return;
+  }
   if (inVersus) {
     resetVersusRound(true);
     return;

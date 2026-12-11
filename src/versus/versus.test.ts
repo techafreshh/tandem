@@ -166,4 +166,24 @@ describe("shared stars", () => {
     expect(recordStar(match, 2, "s1", 0, 1)).toBe(true);
     expect(match.stars).toEqual({ p1: 1, p2: 1 });
   });
+
+  it("nextRound re-arms star ids so the same star bursts again next round", () => {
+    const match = createVersusMatch();
+    expect(recordStar(match, 1, "r1-star-ground", 0, 1)).toBe(true);
+    expect(recordStar(match, 1, "r1-star-ground", 0, 1)).toBe(false);
+    recordRoundWin(match, 1);
+    nextRound(match);
+    // Twin worlds re-arm their stars on round reset, so collecting the
+    // same star in round 2 must grant the burst again (#15 repair).
+    expect(recordStar(match, 1, "r1-star-ground", 0, 1)).toBe(true);
+    expect(recordStar(match, 2, "r1-star-ground", 0, 1)).toBe(true);
+  });
+
+  it("replayRound re-arms star ids after a draw", () => {
+    const match = createVersusMatch();
+    expect(recordStar(match, 2, "s1", 0, 1)).toBe(true);
+    replayRound(match);
+    expect(recordStar(match, 2, "s1", 0, 1)).toBe(true);
+    expect(match.collectedStarIds).toEqual({ p1: [], p2: ["s1"] });
+  });
 });
