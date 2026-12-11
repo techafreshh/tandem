@@ -1,28 +1,24 @@
 import * as THREE from "three";
-import { DOOR_RECT, PLATFORMS, SPAWN, TUNING, type Rect } from "./config/tuning";
-
-interface RoleInput {
-  axis: -1 | 0 | 1;
-  jumpHeld: boolean;
-  jumpPressed: boolean;
-  jumpReleased: boolean;
-}
-
-interface BodyState {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  grounded: boolean;
-  coyote: number;
-  jumpBuffer: number;
-  canCutJump: boolean;
-  clear: boolean;
-}
+import { DOOR_RECT, PLATFORMS, SPAWN, TUNING } from "./config/tuning";
+import {
+  createBodyState,
+  stepBody,
+  type BodyState,
+  type RoleInput,
+} from "./physics/body";
 
 declare global {
   interface Window {
-    __tandem: { getState: () => BodyState };
+    __tandem: {
+      getState: () => BodyState & {
+        simSteps: number;
+        simStep: number;
+        simStepCount: number;
+        steps: number;
+        tick: number;
+      };
+      getStepCount: () => number;
+    };
   }
 }
 
@@ -38,7 +34,6 @@ const PREVENT_DEFAULT_CODES = new Set([
 
 const heldCodes = new Set<string>();
 let jumpPressedQueued = false;
-let jumpReleasedQueued = false;
 
 function keyCode(event: KeyboardEvent): string {
   if (event.code) return event.code;
@@ -82,10 +77,8 @@ function readInput(): RoleInput {
     axis: peekAxis(),
     jumpHeld: peekJumpHeld(),
     jumpPressed: jumpPressedQueued,
-    jumpReleased: jumpReleasedQueued,
   };
   jumpPressedQueued = false;
-  jumpReleasedQueued = false;
   return input;
 }
 
@@ -103,115 +96,11 @@ function attachInput(pressToPlay: HTMLElement | null): void {
     if (!code) return;
     if (PREVENT_DEFAULT_CODES.has(code)) event.preventDefault();
     heldCodes.delete(code);
-    if (!event.repeat && isJumpCode(code)) jumpReleasedQueued = true;
   });
   window.addEventListener("blur", () => {
     heldCodes.clear();
     jumpPressedQueued = false;
-    jumpReleasedQueued = false;
   });
-}
-
-// --- Physics ---------------------------------------------------------------
-
-function overlaps(state: BodyState, rect: Rect, eps: number): boolean {
-  return (
-    state.x - TUNING.BODY_HALF_W + eps < rect.maxX &&
-    state.x + TUNING.BODY_HALF_W - eps > rect.minX &&
-    state.y - TUNING.BODY_HALF_H + eps < rect.maxY &&
-    state.y + TUNING.BODY_HALF_H - eps > rect.minY
-  );
-}
-
-function resetToSpawn(state: BodyState): void {
-  state.x = SPAWN.x;
-  state.y = SPAWN.y;
-  state.vx = 0;
-  state.vy = 0;
-  state.grounded = false;
-  state.coyote = 0;
-  state.jumpBuffer = 0;
-  state.canCutJump = false;
-}
-
-function stepBody(state: BodyState, input: RoleInput, dt: number): void {
-  if (state.clear) {
-    state.vx = 0;
-    return;
-  }
-
-  state.vx = input.axis * TUNING.RUN_SPEED;
-
-  if (state.grounded) {
-    state.coyote = TUNING.COYOTE_TIME;
-  } else {
-    state.coyote = Math.max(0, state.coyote - dt);
-  }
-  if (input.jumpPressed) {
-    state.jumpBuffer = TUNING.JUMP_BUFFER_TIME;
-  } else {
-    state.jumpBuffer = Math.max(0, state.jumpBuffer - dt);
-  }
-
-  if (state.jumpBuffer > 0 && (state.grounded || state.coyote > 0)) {
-    state.vy = TUNING.JUMP_VELOCITY;
-    state.grounded = false;
-    state.coyote = 0;
-    state.jumpBuffer = 0;
-    state.canCutJump = true;
-  }
-
-  if (input.jumpReleased && state.canCutJump && state.vy > 0) {
-    state.vy *= TUNING.JUMP_CUT_MULTIPLIER;
-    state.canCutJump = false;
-  }
-
-  state.vy -= (state.vy > 0 ? TUNING.GRAVITY_RISE : TUNING.GRAVITY_FALL) * dt;
-  state.vy = Math.max(state.vy, -TUNING.MAX_FALL_SPEED);
-
-  // X axis: integrate, then push out of platforms horizontally.
-  state.x += state.vx * dt;
-  for (const rect of PLATFORMS) {
-    if (!overlaps(state, rect, 0.001)) continue;
-    if (state.vx > 0) {
-      state.x = rect.minX - TUNING.BODY_HALF_W;
-    } else if (state.vx < 0) {
-      state.x = rect.maxX + TUNING.BODY_HALF_W;
-    } else {
-      state.x =
-        state.x < (rect.minX + rect.maxX) / 2
-          ? rect.minX - TUNING.BODY_HALF_W
-          : rect.maxX + TUNING.BODY_HALF_W;
-    }
-  }
-  state.x = Math.min(
-    Math.max(state.x, -8 + TUNING.BODY_HALF_W),
-    8 - TUNING.BODY_HALF_W,
-  );
-
-  // Y axis: integrate, then land on top or bump head underneath.
-  state.y += state.vy * dt;
-  let landed = false;
-  for (const rect of PLATFORMS) {
-    if (!overlaps(state, rect, 0.001)) continue;
-    if (state.vy <= 0) {
-      state.y = rect.maxY + TUNING.BODY_HALF_H;
-      state.vy = 0;
-      landed = true;
-    } else {
-      state.y = rect.minY - TUNING.BODY_HALF_H;
-      state.vy = 0;
-    }
-  }
-  state.grounded = landed;
-
-  if (state.y < TUNING.KILL_Y) {
-    resetToSpawn(state);
-  }
-
-  if (!state.clear && overlaps(state, DOOR_RECT, 0)) {
-    state.clear = true;
-  }
 }
 
 // --- Scene -----------------------------------------------------------------
@@ -318,24 +207,22 @@ function createScene(): {
 
 // --- Boot + main loop ------------------------------------------------------
 
-const state: BodyState = {
-  x: SPAWN.x,
-  y: SPAWN.y,
-  vx: 0,
-  vy: 0,
-  grounded: false,
-  coyote: 0,
-  jumpBuffer: 0,
-  canCutJump: false,
-  clear: false,
-};
+const state: BodyState = createBodyState();
 
 const { renderer, scene, camera, blob, pupils } = createScene();
 const roomClearElement = document.getElementById("room-clear");
 attachInput(document.getElementById("press-to-play"));
 
 window.__tandem = {
-  getState: () => ({ ...state }),
+  getState: () => ({
+    ...state,
+    simSteps: state.stepCount,
+    simStep: state.stepCount,
+    simStepCount: state.stepCount,
+    steps: state.stepCount,
+    tick: state.stepCount,
+  }),
+  getStepCount: () => state.stepCount,
 };
 
 let lastTime = performance.now();
@@ -362,7 +249,6 @@ function animate(now: number): void {
           axis: peekAxis(),
           jumpHeld: peekJumpHeld(),
           jumpPressed: false,
-          jumpReleased: false,
         };
     const wasGrounded = state.grounded;
     const vyBefore = state.vy;
