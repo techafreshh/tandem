@@ -655,6 +655,20 @@ function startVersus(): void {
   hud.setVersusToggleLabel(true);
 }
 
+/**
+ * Restart the current round only, preserving scores/round (#61).
+ * A decided match rematches; outside versus starts a fresh match.
+ */
+function startVersusRound(): void {
+  if (inVersus && !versusMatch.winner) {
+    replayRound(versusMatch);
+    hud.hideVersusBanner();
+    resetVersusRound(true);
+    return;
+  }
+  startVersus();
+}
+
 function toggleVersus(): void {
   if (inVersus) exitVersus();
   else startVersus();
@@ -1242,7 +1256,7 @@ window.__tandem = {
   setP1Position: (x: number, y: number) => teleportBodyFor(state, x, y),
   setP2Position: (x: number, y: number) => teleportBodyFor(p2State, x, y),
   startVersus,
-  startVersusRound: startVersus,
+  startVersusRound,
   toggleVersus,
   exitVersus,
   stopVersus: exitVersus,
