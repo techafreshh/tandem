@@ -201,6 +201,41 @@ export interface KeyboardCallbacks {
   onVersusToggle?: () => void;
 }
 
+/**
+ * True when `element` is (or is inside) an enabled `<button>`.
+ * Duck-typed so plain-object test fakes and missing targets never throw.
+ */
+function isButtonLike(element: unknown): boolean {
+  if (!element || typeof element !== "object") return false;
+  const candidate = element as {
+    tagName?: unknown;
+    closest?: unknown;
+    disabled?: unknown;
+  };
+  let button: unknown = null;
+  if (candidate.tagName === "BUTTON") {
+    button = element;
+  } else if (typeof candidate.closest === "function") {
+    button = (candidate.closest as (selector: string) => unknown).call(
+      element,
+      "button",
+    );
+  }
+  if (!button || typeof button !== "object") return false;
+  return (button as { disabled?: unknown }).disabled !== true;
+}
+
+/**
+ * Space on a focused button must keep native activation (arm on keydown,
+ * click on keyup) instead of becoming a hop (#28). Real events target the
+ * button; window-dispatched synthetics fall back to `activeElement`.
+ */
+function spaceActivatesButton(event: KeyboardEvent, target: Window): boolean {
+  return (
+    isButtonLike(event.target) || isButtonLike(target.document?.activeElement)
+  );
+}
+
 /** Thin DOM wiring: all state logic lives in the pure functions above. */
 export function attachKeyboard(
   target: Window,
@@ -208,8 +243,11 @@ export function attachKeyboard(
   callbacks: KeyboardCallbacks = {},
 ): () => void {
   const onKeyDown = (event: KeyboardEvent): void => {
-    const { code, claimedRole } = keyDownState(state, event);
+    const code = keyCodeFor(event);
     if (!code) return;
+    // Space on a focused button activates it natively; it is not a hop (#28).
+    if (code === "Space" && spaceActivatesButton(event, target)) return;
+    const { claimedRole } = keyDownState(state, event);
     if (PREVENT_DEFAULT_CODES.has(code)) event.preventDefault();
     callbacks.onFirstKey?.();
     if (claimedRole) callbacks.onClaim?.(claimedRole);
@@ -221,7 +259,13 @@ export function attachKeyboard(
   const onKeyUp = (event: KeyboardEvent): void => {
     const code = keyCodeFor(event);
     if (!code) return;
-    if (PREVENT_DEFAULT_CODES.has(code)) event.preventDefault();
+    // Skip preventDefault for Space on a button so the native click fires,
+    // but still clear any stale held Space (focus may have moved mid-press).
+    const activatesButton =
+      code === "Space" && spaceActivatesButton(event, target);
+    if (PREVENT_DEFAULT_CODES.has(code) && !activatesButton) {
+      event.preventDefault();
+    }
     keyUpState(state, event);
   };
   const onBlur = (): void => clearKeyboardState(state);
