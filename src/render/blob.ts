@@ -53,13 +53,20 @@ const EYE_RADIUS = 0.13;
 const PUPIL_RADIUS = 0.06;
 const FEET_BASE_Y = -0.4;
 
-export function createBlob(): BlobVisual {
+export interface CreateBlobOptions {
+  name?: string;
+  bodyColor?: number;
+}
+
+export function createBlob(options: CreateBlobOptions = {}): BlobVisual {
   const group = new THREE.Group();
-  group.name = "player";
+  group.name = options.name ?? "player";
 
   // One shared unit circle, scaled per mesh, keeps every round part cheap.
   const unitCircle = new THREE.CircleGeometry(1, 32);
-  const bodyMaterial = new THREE.MeshBasicMaterial({ color: 0xff2e88 });
+  const bodyMaterial = new THREE.MeshBasicMaterial({
+    color: options.bodyColor ?? 0xff2e88,
+  });
   const inkMaterial = new THREE.MeshBasicMaterial({ color: 0x26221c });
   const eyeWhiteMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
 

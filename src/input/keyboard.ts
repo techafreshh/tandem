@@ -18,10 +18,18 @@ export interface KeyEventLike {
 export interface KeyboardState {
   heldCodes: Set<string>;
   jumpPressedQueued: boolean;
+  /** Versus (#15): queued jump edges per complete body. */
+  p1JumpPressedQueued: boolean;
+  p2JumpPressedQueued: boolean;
 }
 
 export function createKeyboardState(): KeyboardState {
-  return { heldCodes: new Set<string>(), jumpPressedQueued: false };
+  return {
+    heldCodes: new Set<string>(),
+    jumpPressedQueued: false,
+    p1JumpPressedQueued: false,
+    p2JumpPressedQueued: false,
+  };
 }
 
 export function keyCodeFor(event: KeyEventLike): string {
@@ -34,6 +42,12 @@ export function keyCodeFor(event: KeyEventLike): string {
     case "d":
     case "D":
       return "KeyD";
+    case "w":
+    case "W":
+      return "KeyW";
+    case "v":
+    case "V":
+      return "KeyV";
     case " ":
     case "Spacebar":
       return "Space";
@@ -70,6 +84,11 @@ export function isMuteToggleCode(code: string): boolean {
   return code === "KeyM";
 }
 
+/** V toggles versus race mode (#15). */
+export function isVersusToggleCode(code: string): boolean {
+  return code === "KeyV";
+}
+
 export function isJumpCode(code: string): boolean {
   return code === "Space" || code === "ArrowUp";
 }
@@ -102,7 +121,11 @@ export function keyDownState(
 ): KeyDownResult {
   const code = keyCodeFor(event);
   if (!code) return { code: "", claimedRole: null };
-  if (!event.repeat && isJumpCode(code)) state.jumpPressedQueued = true;
+  if (!event.repeat && isJumpCode(code)) {
+    state.jumpPressedQueued = true;
+    state.p2JumpPressedQueued = true;
+  }
+  if (!event.repeat && code === "KeyW") state.p1JumpPressedQueued = true;
   state.heldCodes.add(code);
   return { code, claimedRole: event.repeat ? null : roleForCode(code) };
 }
@@ -117,6 +140,39 @@ export function keyUpState(state: KeyboardState, event: KeyEventLike): string {
 export function clearKeyboardState(state: KeyboardState): void {
   state.heldCodes.clear();
   state.jumpPressedQueued = false;
+  state.p1JumpPressedQueued = false;
+  state.p2JumpPressedQueued = false;
+}
+
+/** Versus steering: P1 owns A/D, P2 owns the arrows (never merged). */
+export function versusAxis(state: KeyboardState, player: 1 | 2): -1 | 0 | 1 {
+  const leftCode = player === 1 ? "KeyA" : "ArrowLeft";
+  const rightCode = player === 1 ? "KeyD" : "ArrowRight";
+  const right = state.heldCodes.has(rightCode) ? 1 : 0;
+  const left = state.heldCodes.has(leftCode) ? 1 : 0;
+  return (right - left) as -1 | 0 | 1;
+}
+
+/** Versus jump level: P1 holds W, P2 holds ArrowUp/Space. */
+export function versusJumpHeld(state: KeyboardState, player: 1 | 2): boolean {
+  return player === 1
+    ? state.heldCodes.has("KeyW")
+    : state.heldCodes.has("Space") || state.heldCodes.has("ArrowUp");
+}
+
+/** Returns and clears one versus body's queued jump edge. */
+export function consumeVersusJumpPressed(
+  state: KeyboardState,
+  player: 1 | 2,
+): boolean {
+  if (player === 1) {
+    const pressed = state.p1JumpPressedQueued;
+    state.p1JumpPressedQueued = false;
+    return pressed;
+  }
+  const pressed = state.p2JumpPressedQueued;
+  state.p2JumpPressedQueued = false;
+  return pressed;
 }
 
 export function steerAxis(state: KeyboardState): -1 | 0 | 1 {
@@ -142,6 +198,7 @@ export interface KeyboardCallbacks {
   onPauseToggle?: () => void;
   onMuteToggle?: () => void;
   onStart?: () => void;
+  onVersusToggle?: () => void;
 }
 
 /** Thin DOM wiring: all state logic lives in the pure functions above. */
@@ -159,6 +216,7 @@ export function attachKeyboard(
     if (!event.repeat && isPauseToggleCode(code)) callbacks.onPauseToggle?.();
     if (!event.repeat && isMuteToggleCode(code)) callbacks.onMuteToggle?.();
     if (!event.repeat && isStartCode(code)) callbacks.onStart?.();
+    if (!event.repeat && isVersusToggleCode(code)) callbacks.onVersusToggle?.();
   };
   const onKeyUp = (event: KeyboardEvent): void => {
     const code = keyCodeFor(event);

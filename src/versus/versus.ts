@@ -1,0 +1,288 @@
+import { TUNING } from "../config/tuning";
+import type { BodyState } from "../physics/body";
+import type { WorldState } from "../physics/world";
+
+/**
+ * Pure versus-match logic (issue #15): best-of-5 scoring, the leader,
+ * bubble-wrap catch-up, and shared star state. No DOM, no rendering —
+ * `main.ts` owns the two bodies/worlds and feeds positions in.
+ */
+
+export type VersusPlayer = 1 | 2;
+
+export interface BubbleWrapEvent {
+  type: "bubble-wrap";
+  player: VersusPlayer;
+  leaderPlayer: VersusPlayer;
+  fromX: number;
+  toX: number;
+  toY: number;
+  y: number;
+  leaderX: number;
+}
+
+export interface VersusStarEvent {
+  type: "star";
+  player: VersusPlayer;
+  starId?: string;
+  x?: number;
+  y?: number;
+}
+
+export interface VersusRoundEvent {
+  type: "round-win";
+  player: VersusPlayer;
+  round: number;
+  scores: { p1: number; p2: number };
+  score: string;
+}
+
+export type VersusEvent = BubbleWrapEvent | VersusStarEvent | VersusRoundEvent;
+
+export interface VersusMatch {
+  /** Current round number, 1-based. */
+  round: number;
+  roundNumber: number;
+  scores: { p1: number; p2: number };
+  scoreP1: number;
+  scoreP2: number;
+  score: string;
+  winner: VersusPlayer | null;
+  matchWinner: VersusPlayer | null;
+  /** True once the current round has been decided (win or match end). */
+  roundDecided: boolean;
+  roundWinner: VersusPlayer | null;
+  resultText: string | null;
+  bubbleWrapCount: number;
+  lastBubbleWrap: BubbleWrapEvent | null;
+  /** Stars collected per body (shared pool: first touch only counts). */
+  stars: { p1: number; p2: number };
+  collectedStarIds: { p1: string[]; p2: string[] };
+  events: VersusEvent[];
+}
+
+export interface RoundWinOutcome {
+  player: VersusPlayer;
+  scores: { p1: number; p2: number };
+  score: string;
+  round: number;
+  winner: VersusPlayer | null;
+  matchWinner: VersusPlayer | null;
+  matchOver: boolean;
+  /** True when the call was swallowed by the exactly-once guard. */
+  ignored: boolean;
+}
+
+function syncScoreFields(match: VersusMatch): void {
+  match.scoreP1 = match.scores.p1;
+  match.scoreP2 = match.scores.p2;
+  match.score = `${match.scores.p1}-${match.scores.p2}`;
+  match.roundNumber = match.round;
+  match.matchWinner = match.winner;
+  match.resultText = match.winner
+    ? `P${match.winner} WINS ${match.scores.p1}-${match.scores.p2}`
+    : null;
+}
+
+export function createVersusMatch(): VersusMatch {
+  const match: VersusMatch = {
+    round: 1,
+    roundNumber: 1,
+    scores: { p1: 0, p2: 0 },
+    scoreP1: 0,
+    scoreP2: 0,
+    score: "0-0",
+    winner: null,
+    matchWinner: null,
+    roundDecided: false,
+    roundWinner: null,
+    resultText: null,
+    bubbleWrapCount: 0,
+    lastBubbleWrap: null,
+    stars: { p1: 0, p2: 0 },
+    collectedStarIds: { p1: [], p2: [] },
+    events: [],
+  };
+  return match;
+}
+
+/** Score string in always-P1-first order, e.g. `3-1`. */
+export function versusScoreString(match: VersusMatch): string {
+  return `${match.scores.p1}-${match.scores.p2}`;
+}
+
+/** `P1 WINS 3-1` once the match is decided, otherwise null. */
+export function versusResultText(match: VersusMatch): string | null {
+  return match.winner
+    ? `P${match.winner} WINS ${match.scores.p1}-${match.scores.p2}`
+    : null;
+}
+
+/**
+ * Records a round win exactly once: repeat calls for the same round (or
+ * any call after the match is decided) are ignored, so a body lingering
+ * in the door rect cannot farm score.
+ */
+export function recordRoundWin(
+  match: VersusMatch,
+  player: VersusPlayer,
+): RoundWinOutcome {
+  const ignored = match.roundDecided || match.winner !== null;
+  if (!ignored) {
+    if (player === 1) match.scores.p1++;
+    else match.scores.p2++;
+    match.roundDecided = true;
+    match.roundWinner = player;
+    const winningScore = player === 1 ? match.scores.p1 : match.scores.p2;
+    if (winningScore >= TUNING.VERSUS_WIN_SCORE) {
+      match.winner = player;
+    }
+    syncScoreFields(match);
+    match.events.push({
+      type: "round-win",
+      player,
+      round: match.round,
+      scores: { ...match.scores },
+      score: match.score,
+    });
+  }
+  return {
+    player,
+    scores: { ...match.scores },
+    score: match.score,
+    round: match.round,
+    winner: match.winner,
+    matchWinner: match.winner,
+    matchOver: match.winner !== null,
+    ignored,
+  };
+}
+
+/** Advances to the next round (no-op once the match is decided). */
+export function nextRound(match: VersusMatch): VersusMatch {
+  if (match.winner !== null) return match;
+  match.round++;
+  match.roundDecided = false;
+  match.roundWinner = null;
+  syncScoreFields(match);
+  return match;
+}
+
+/** Replays the current round after a simultaneous door-touch (a draw). */
+export function replayRound(match: VersusMatch): VersusMatch {
+  match.roundDecided = false;
+  match.roundWinner = null;
+  syncScoreFields(match);
+  return match;
+}
+
+/** The body furthest right; ties go to P1 by convention. */
+export function leaderPlayer(p1x: number, p2x: number): VersusPlayer {
+  return p2x > p1x ? 2 : 1;
+}
+
+export interface BodyPosition {
+  x: number;
+  y: number;
+}
+
+/**
+ * Bubble-wrap check: when the trailer is more than
+ * `VERSUS_BUBBLE_WRAP_SCREENS` versus-view widths behind the leader, the
+ * trailer pops back to just inside the leader's edge of the screen —
+ * within one screen of the leader by any measure.
+ */
+export function bubbleWrapFor(
+  p1: BodyPosition,
+  p2: BodyPosition,
+  viewWidth: number = TUNING.VERSUS_VIEW_WIDTH,
+): BubbleWrapEvent | null {
+  const leader = leaderPlayer(p1.x, p2.x);
+  const leaderBody = leader === 1 ? p1 : p2;
+  const trailerBody = leader === 1 ? p2 : p1;
+  const trailer: VersusPlayer = leader === 1 ? 2 : 1;
+  const gap = leaderBody.x - trailerBody.x;
+  if (gap <= TUNING.VERSUS_BUBBLE_WRAP_SCREENS * viewWidth) return null;
+  const rawToX = leaderBody.x - viewWidth / 2 + 1;
+  const toX = Math.min(
+    Math.max(rawToX, -8 + TUNING.BODY_HALF_W),
+    8 - TUNING.BODY_HALF_W,
+  );
+  return {
+    type: "bubble-wrap",
+    player: trailer,
+    leaderPlayer: leader,
+    fromX: trailerBody.x,
+    toX,
+    toY: leaderBody.y,
+    y: leaderBody.y,
+    leaderX: leaderBody.x,
+  };
+}
+
+/**
+ * Teleports a body to the bubble-wrap spot: velocity and jump timers
+ * zeroed, splat pop started. Respawn point and a running star burst are
+ * deliberately untouched — the wrap is a catch-up, not a death.
+ */
+export function applyBubbleWrap(body: BodyState, wrap: BubbleWrapEvent): void {
+  body.x = wrap.toX;
+  body.y = wrap.toY;
+  body.vx = 0;
+  body.vy = 0;
+  body.grounded = false;
+  body.coyote = 0;
+  body.jumpBuffer = 0;
+  body.canCutJump = false;
+  body.prevJumpHeld = false;
+  body.boostTimer = 0;
+  body.groundPlatformId = null;
+  body.splatTimer = TUNING.SPLAT_TIME;
+}
+
+/** Counts a wrap on the match and remembers it as the last one. */
+export function recordBubbleWrap(match: VersusMatch, wrap: BubbleWrapEvent): void {
+  match.bubbleWrapCount++;
+  match.lastBubbleWrap = wrap;
+  match.events.push(wrap);
+}
+
+/**
+ * Unions star collection between the two versus worlds: a star touched
+ * by either body is collected in both, so it can be picked up (and
+ * burst-granted) only once, by the first body to touch it.
+ */
+export function syncVersusStars(world1: WorldState, world2: WorldState): void {
+  const byId2 = new Map((world2.stars ?? []).map((star) => [star.id, star]));
+  for (const star of world1.stars ?? []) {
+    const twin = byId2.get(star.id);
+    if (!twin) continue;
+    const collected = star.collected || twin.collected;
+    star.collected = collected;
+    twin.collected = collected;
+  }
+  world1.counters.starPickups = (world1.stars ?? []).filter((s) => s.collected).length;
+  world2.counters.starPickups = (world2.stars ?? []).filter((s) => s.collected).length;
+}
+
+/**
+ * Records a star pickup for one body. A repeat of the same star id for
+ * the same body is ignored (the twin-world sync already prevents it;
+ * this guards the match bookkeeping against double events).
+ */
+export function recordStar(
+  match: VersusMatch,
+  player: VersusPlayer,
+  starId?: string,
+  x?: number,
+  y?: number,
+): boolean {
+  const key = player === 1 ? "p1" : "p2";
+  if (starId !== undefined) {
+    if (match.collectedStarIds[key].includes(starId)) return false;
+    match.collectedStarIds[key].push(starId);
+  }
+  match.stars[key]++;
+  match.events.push({ type: "star", player, starId, x, y });
+  return true;
+}

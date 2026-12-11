@@ -37,6 +37,8 @@ export interface BodyState {
   splatTimer: number;
   /** Seconds of gentle rise gravity left after a spring launch. */
   boostTimer: number;
+  /** Seconds of versus star speed-burst remaining; 0 outside versus. */
+  burstTimer: number;
   /** Id of the solid landed on last step, so movers can carry the body. */
   groundPlatformId: string | null;
 }
@@ -65,6 +67,7 @@ export function createBodyState(): BodyState {
     respawnY: SPAWN.y,
     splatTimer: 0,
     boostTimer: 0,
+    burstTimer: 0,
     groundPlatformId: null,
   };
 }
@@ -94,6 +97,7 @@ function resetToSpawn(state: BodyState): void {
   state.canCutJump = false;
   state.prevJumpHeld = false;
   state.boostTimer = 0;
+  state.burstTimer = 0;
   state.groundPlatformId = null;
   // stepCount intentionally untouched: it counts every executed step.
 }
@@ -119,6 +123,11 @@ export function resetBodyForRestart(
   state.deaths = 0;
   state.clear = false;
   state.splatTimer = 0;
+}
+
+/** Current horizontal speed multiplier (versus star burst, else 1). */
+export function speedMultiplier(state: BodyState): number {
+  return state.burstTimer > 0 ? TUNING.VERSUS_SPEED_MULTIPLIER : 1;
 }
 
 /**
@@ -153,7 +162,8 @@ export function stepBody(
 
   const groundedAtStart = state.grounded;
 
-  state.vx = input.axis * TUNING.RUN_SPEED;
+  state.vx =
+    input.axis * TUNING.RUN_SPEED * speedMultiplier(state);
 
   if (groundedAtStart) {
     state.coyote = TUNING.COYOTE_TIME;
@@ -243,6 +253,9 @@ export function stepBody(
   }
   if (state.boostTimer > 0) {
     state.boostTimer = tickTimer(state.boostTimer, dt);
+  }
+  if (state.burstTimer > 0) {
+    state.burstTimer = tickTimer(state.burstTimer, dt);
   }
   if (state.splatTimer > 0) {
     state.splatTimer = tickTimer(state.splatTimer, dt);

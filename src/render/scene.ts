@@ -17,20 +17,83 @@ export interface GameScene {
   door: THREE.Group;
 }
 
-/** Frames the full room width; height follows the viewport aspect. */
+/** Frames `viewWidth` tiles; height follows the viewport aspect. */
 export function fitCamera(
   camera: THREE.OrthographicCamera,
   width: number,
   height: number,
+  viewWidth: number = TUNING.VIEW_WIDTH,
 ): void {
   const aspect = height > 0 ? width / height : 1;
-  const halfWidth = TUNING.VIEW_WIDTH / 2;
-  const halfHeight = TUNING.VIEW_WIDTH / aspect / 2;
+  const halfWidth = viewWidth / 2;
+  const halfHeight = viewWidth / aspect / 2;
   camera.left = -halfWidth;
   camera.right = halfWidth;
   camera.top = TUNING.VIEW_CENTER_Y + halfHeight;
   camera.bottom = TUNING.VIEW_CENTER_Y - halfHeight;
   camera.updateProjectionMatrix();
+}
+
+export interface LeaderCameraState {
+  x: number;
+}
+
+export function createLeaderCameraState(initialX = 0): LeaderCameraState {
+  return { x: initialX };
+}
+
+/**
+ * Versus leader-camera target (#15): the midpoint biased halfway toward
+ * the leader, clamped so the view never leaves the room `[-8, 8]`.
+ */
+export function leaderCameraTargetX(
+  p1x: number,
+  p2x: number,
+  viewWidth: number = TUNING.VERSUS_VIEW_WIDTH,
+): number {
+  const midpoint = (p1x + p2x) / 2;
+  const leader = Math.max(p1x, p2x);
+  const biased = midpoint + (leader - midpoint) * 0.5;
+  const lo = -8 + viewWidth / 2;
+  const hi = 8 - viewWidth / 2;
+  if (lo > hi) return 0;
+  return Math.min(Math.max(biased, lo), hi);
+}
+
+/**
+ * Smooths the leader camera toward its target and reframes at the
+ * versus width every call, so a viewport resize cannot clobber it.
+ */
+export function updateLeaderCamera(
+  camera: THREE.OrthographicCamera,
+  state: LeaderCameraState,
+  p1: { x: number },
+  p2: { x: number },
+  dt: number,
+  width: number,
+  height: number,
+): number {
+  const target = leaderCameraTargetX(p1.x, p2.x);
+  const step = dt > 0 ? 1 - Math.exp(-dt * TUNING.VERSUS_CAMERA_SMOOTHING) : 0;
+  state.x += (target - state.x) * step;
+  fitCamera(camera, width, height, TUNING.VERSUS_VIEW_WIDTH);
+  camera.position.set(state.x, TUNING.VIEW_CENTER_Y, 10);
+  return state.x;
+}
+
+/** Snaps the leader camera straight to its target (round resets). */
+export function snapLeaderCamera(
+  camera: THREE.OrthographicCamera,
+  state: LeaderCameraState,
+  p1: { x: number },
+  p2: { x: number },
+  width: number,
+  height: number,
+): number {
+  state.x = leaderCameraTargetX(p1.x, p2.x);
+  fitCamera(camera, width, height, TUNING.VERSUS_VIEW_WIDTH);
+  camera.position.set(state.x, TUNING.VIEW_CENTER_Y, 10);
+  return state.x;
 }
 
 /** Dispose geometries/materials below a group being replaced on a room switch. */

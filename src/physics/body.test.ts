@@ -3,6 +3,7 @@ import { TUNING } from "../config/tuning";
 import {
   createBodyState,
   resetBodyForRestart,
+  speedMultiplier,
   stepBody,
   type BodyState,
   type RoleInput,
@@ -167,6 +168,45 @@ describe("deaths", () => {
     expect(state.y).toBe(TUNING.BODY_HALF_H);
     expect(state.clear).toBe(false);
     expect(state.stepCount).toBe(stepsBefore);
+  });
+});
+
+describe("versus star burst", () => {
+  it("multiplies vx by 1.5 while the burst runs and back to 1x after", () => {
+    const state = groundedBody({ x: -6 });
+    expect(speedMultiplier(state)).toBe(1);
+    step(state, { axis: 1, jumpHeld: false, jumpPressed: false });
+    expect(state.vx).toBeCloseTo(TUNING.RUN_SPEED);
+    state.burstTimer = TUNING.VERSUS_STAR_BURST_TIME;
+    expect(speedMultiplier(state)).toBe(TUNING.VERSUS_SPEED_MULTIPLIER);
+    step(state, { axis: 1, jumpHeld: false, jumpPressed: false });
+    expect(state.vx).toBeCloseTo(TUNING.RUN_SPEED * TUNING.VERSUS_SPEED_MULTIPLIER);
+    // Burst for ceil(1.0s / dt) steps total; run well past it.
+    for (let i = 0; i < 90; i++) {
+      step(state, { axis: 1, jumpHeld: false, jumpPressed: false });
+    }
+    expect(state.burstTimer).toBe(0);
+    expect(speedMultiplier(state)).toBe(1);
+    expect(Math.abs(state.vx)).toBeLessThanOrEqual(TUNING.RUN_SPEED);
+  });
+
+  it("burst lasts at least 0.5 s of boosted steps", () => {
+    const state = groundedBody({ x: -6 });
+    state.burstTimer = TUNING.VERSUS_STAR_BURST_TIME;
+    let boosted = 0;
+    for (let i = 0; i < 120 && state.x < 2; i++) {
+      step(state, { axis: 1, jumpHeld: false, jumpPressed: false });
+      if (state.vx > TUNING.RUN_SPEED) boosted++;
+    }
+    expect(boosted * TUNING.SIM_DT).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it("resetBodyForRestart clears the burst", () => {
+    const state = groundedBody();
+    state.burstTimer = 1;
+    resetBodyForRestart(state);
+    expect(state.burstTimer).toBe(0);
+    expect(speedMultiplier(state)).toBe(1);
   });
 });
 

@@ -28,6 +28,30 @@ export function starsText(
   return `STARS: ${stars}/${total}`;
 }
 
+/** Versus score line (#15), always P1-first: `VERSUS · P1 1-0 P2 · ROUND 2`. */
+export function versusScoreText(p1: number, p2: number, round: number): string {
+  return `VERSUS · P1 ${p1}-${p2} P2 · ROUND ${round}`;
+}
+
+/** Match result line (#15): `P1 WINS 3-1` (P2 wins read `P2 WINS 1-3`). */
+export function matchResultText(
+  winner: 1 | 2,
+  p1: number,
+  p2: number,
+): string {
+  return `P${winner} WINS ${p1}-${p2}`;
+}
+
+/** Single-round banner line (#15): `ROUND 2: P1 WINS 1-0`. */
+export function roundWinText(
+  player: 1 | 2,
+  round: number,
+  p1: number,
+  p2: number,
+): string {
+  return `ROUND ${round}: P${player} WINS ${p1}-${p2}`;
+}
+
 export interface HudSnapshot {
   deaths: number;
   timeSeconds: number;
@@ -44,6 +68,14 @@ export interface Hud {
   showSwapBanner: () => void;
   hideSwapBanner: () => void;
   isSwapBannerVisible: () => boolean;
+  /** Versus score line text; empty hides the element. */
+  setVersusScore: (text: string) => void;
+  /** Versus banner; sticky banners (match result) never auto-hide. */
+  showVersusBanner: (text: string, sticky?: boolean) => void;
+  hideVersusBanner: () => void;
+  isVersusBannerVisible: () => boolean;
+  /** Flips the lobby toggle between `VERSUS RACE` and `EXIT VERSUS`. */
+  setVersusToggleLabel: (active: boolean) => void;
 }
 
 function requiredElement(doc: Document, id: string): HTMLElement {
@@ -65,9 +97,16 @@ export function mountHud(doc: Document = document): Hud {
   const steerElement = doc.getElementById("hud-steer");
   const hopElement = doc.getElementById("hud-hop");
   const swapBanner = requiredElement(doc, "swap-banner");
+  // Versus elements are optional here so older fake docs keep mounting;
+  // the real page always ships them.
+  const versusElement = doc.getElementById("hud-versus");
+  const versusBanner = doc.getElementById("versus-banner");
+  const versusToggleElement = doc.getElementById("versus-toggle");
 
   let swapTimer: ReturnType<typeof setTimeout> | null = null;
   let swapVisible = false;
+  let versusTimer: ReturnType<typeof setTimeout> | null = null;
+  let versusVisible = false;
 
   const hud: Hud = {
     update({ deaths, timeSeconds, stars, roomName, steerLabel, hopLabel }: HudSnapshot) {
@@ -106,6 +145,53 @@ export function mountHud(doc: Document = document): Hud {
     },
     isSwapBannerVisible() {
       return swapVisible;
+    },
+    setVersusScore(text: string) {
+      if (!versusElement) return;
+      setTextIfChanged(versusElement, text);
+      if (text) {
+        versusElement.removeAttribute("hidden");
+      } else {
+        versusElement.setAttribute("hidden", "");
+      }
+    },
+    showVersusBanner(text: string, sticky = false) {
+      if (!versusBanner) return;
+      versusBanner.textContent = text;
+      versusBanner.removeAttribute("hidden");
+      versusBanner.classList.remove("versus-banner-show");
+      void versusBanner.offsetWidth;
+      versusBanner.classList.add("versus-banner-show");
+      if (versusTimer !== null) clearTimeout(versusTimer);
+      versusVisible = true;
+      // Sticky (match-result) banners stay until explicitly hidden.
+      versusTimer = sticky
+        ? null
+        : setTimeout(
+            () => hud.hideVersusBanner(),
+            TUNING.VERSUS_BANNER_TIME * 1000,
+          );
+    },
+    hideVersusBanner() {
+      if (versusTimer !== null) {
+        clearTimeout(versusTimer);
+        versusTimer = null;
+      }
+      versusVisible = false;
+      if (!versusBanner) return;
+      versusBanner.setAttribute("hidden", "");
+      versusBanner.classList.remove("versus-banner-show");
+    },
+    isVersusBannerVisible() {
+      return versusVisible;
+    },
+    setVersusToggleLabel(active: boolean) {
+      if (!versusToggleElement) return;
+      setTextIfChanged(
+        versusToggleElement,
+        active ? "EXIT VERSUS" : "VERSUS RACE",
+      );
+      versusToggleElement.setAttribute("aria-pressed", String(active));
     },
   };
 

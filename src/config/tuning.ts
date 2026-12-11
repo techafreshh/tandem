@@ -33,6 +33,17 @@ export const TUNING = {
   CANNON_PERIOD: 2.4,
   // Role-swap banner stays readable well past the 0.8 s minimum.
   SWAP_BANNER_TIME: 1.2,
+  // Versus race mode (#15): an 8-tile leader-camera view (half the co-op
+  // frame) so a trailer can actually fall >1.5 screens behind the leader
+  // inside a 16-tile room, a 1.0 s star speed burst at 1.5x run speed,
+  // bubble-wrap beyond 1.5 screens, and a best-of-5 match (first to 3).
+  VERSUS_VIEW_WIDTH: 8,
+  VERSUS_STAR_BURST_TIME: 1.0,
+  VERSUS_SPEED_MULTIPLIER: 1.5,
+  VERSUS_BUBBLE_WRAP_SCREENS: 1.5,
+  VERSUS_WIN_SCORE: 3,
+  VERSUS_BANNER_TIME: 2.0,
+  VERSUS_CAMERA_SMOOTHING: 6,
   // Bot partner (#12): fills whichever role a human left unclaimed. The
   // reaction delay must stay inside the 0.12-0.25 s acceptance band, so
   // the sampled range is clamped tighter ([0.15, 0.21]) to leave margin
