@@ -6,6 +6,7 @@ import {
   type PlatformDef,
 } from "../rooms/hazards";
 import { CARNIVAL_COLORS } from "./carnival";
+import { mergeGroupByMaterial } from "./merge";
 
 /**
  * Meshes for the world toys (issue #6): moving/crumbling platforms, spikes,
@@ -45,8 +46,10 @@ export function createToysVisual(world: WorldState): ToysVisual {
   group.name = "world-toys";
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
-  const unitCircle = new THREE.CircleGeometry(1, 32);
-  const unitCone = new THREE.ConeGeometry(1, 1, 20);
+  // Trimmed segment counts (#18): these silhouettes are tens of pixels
+  // at 720p, where 24-gon/14-sided cones are indistinguishable.
+  const unitCircle = new THREE.CircleGeometry(1, 24);
+  const unitCone = new THREE.ConeGeometry(1, 1, 14);
   const materials = new Map<number, THREE.MeshBasicMaterial>();
   const materialFor = (color: number): THREE.MeshBasicMaterial => {
     let material = materials.get(color);
@@ -104,6 +107,9 @@ export function createToysVisual(world: WorldState): ToysVisual {
         platformGroup.add(segment);
       }
     }
+    // #18: collapse same-color parts (crumble segments, mover
+    // chevrons) into one mesh per color inside the platform group.
+    mergeGroupByMaterial(platformGroup);
     group.add(platformGroup);
     platformGroups.set(platform.id, platformGroup);
   }
@@ -133,6 +139,7 @@ export function createToysVisual(world: WorldState): ToysVisual {
       );
       spikeGroup.add(tooth);
     }
+    mergeGroupByMaterial(spikeGroup);
     group.add(spikeGroup);
   }
 
@@ -169,6 +176,7 @@ export function createToysVisual(world: WorldState): ToysVisual {
     pad.scale.set(width * 1.05, 0.13, 0.9);
     pad.position.y = coilHeight + 0.065;
     coilGroup.add(pad);
+    mergeGroupByMaterial(coilGroup);
     springGroup.add(coilGroup);
     springCoils.set(spring.id, coilGroup);
     springAges.set(spring.id, Number.POSITIVE_INFINITY);
@@ -230,6 +238,7 @@ export function createToysVisual(world: WorldState): ToysVisual {
     muzzle.position.x = 0.82;
     barrelGroup.add(muzzle);
     cannonGroup.add(barrelGroup);
+    mergeGroupByMaterial(cannonGroup);
     cannonBarrels.set(cannon.id, barrelGroup);
     cannonRecoilAges.set(cannon.id, Number.POSITIVE_INFINITY);
     group.add(cannonGroup);
@@ -380,6 +389,13 @@ export function updateToysVisual(
   }
 
   visual.confetti.update(step);
+  // #18: when the pool is fully inactive and the last upload already
+  // cleared it, skip the per-instance rewrite + buffer re-upload;
+  // `confettiDirty` remembers the one final clearing pass.
+  const anyActive = visual.confetti.activeCount() > 0;
+  const confettiDirty = visual.confettiMesh.userData.confettiDirty === true;
+  if (!anyActive && !confettiDirty) return;
+  visual.confettiMesh.userData.confettiDirty = anyActive;
   for (const [index, particle] of visual.confetti.particles.entries()) {
     if (particle.active) {
       const lifeFraction = particle.life / particle.maxLife;

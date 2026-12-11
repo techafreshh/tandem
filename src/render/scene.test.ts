@@ -5,6 +5,7 @@ import {
   createLeaderCameraState,
   disposeGroup,
   fitCamera,
+  isSoftwareWebGLRenderer,
   leaderCameraTargetX,
   snapLeaderCamera,
   updateLeaderCamera,
@@ -59,6 +60,26 @@ describe("leader camera (#15)", () => {
     expect(state.x).toBeCloseTo(-4);
     expect(camera.position.x).toBeCloseTo(-4);
     expect(camera.right - camera.left).toBeCloseTo(TUNING.VERSUS_VIEW_WIDTH);
+  });
+});
+
+describe("isSoftwareWebGLRenderer (#18)", () => {
+  it("recognizes software rasterizer strings", () => {
+    expect(isSoftwareWebGLRenderer("ANGLE (Google, SwiftShader)")).toBe(true);
+    expect(isSoftwareWebGLRenderer("SwiftShader Device (Sub-automation)")).toBe(
+      true,
+    );
+    expect(isSoftwareWebGLRenderer("llvmpipe (LLVM 17, 256 bits)")).toBe(true);
+    expect(isSoftwareWebGLRenderer("Microsoft Basic Render Driver")).toBe(true);
+  });
+
+  it("keeps hardware renderers on the quality path", () => {
+    expect(isSoftwareWebGLRenderer("ANGLE (NVIDIA GeForce RTX 3060)")).toBe(false);
+    expect(isSoftwareWebGLRenderer("Apple M2")).toBe(false);
+    expect(isSoftwareWebGLRenderer("ANGLE (Intel, Intel HD)")).toBe(false);
+    expect(isSoftwareWebGLRenderer(null)).toBe(false);
+    expect(isSoftwareWebGLRenderer(undefined)).toBe(false);
+    expect(isSoftwareWebGLRenderer("")).toBe(false);
   });
 });
 

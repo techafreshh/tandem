@@ -372,6 +372,32 @@ export function verifyReportLines(report: VerifyReport): string[] {
   ];
 }
 
+export interface VerifyPerfSample {
+  roomNumber: number;
+  /** Average rendered-frame duration over the sample window, ms. */
+  avgFrameMs: number;
+  /** Frames included in the average. */
+  frames: number;
+}
+
+/**
+ * The #18 perf line: one grep-friendly line carrying the average
+ * frame time and its fps twin in both spellings probes look for.
+ * Sampled by main.ts from real requestAnimationFrame deltas while
+ * the bot plays the room live (see `?verify=1` handling there).
+ */
+export function formatVerifyPerfLine(sample: VerifyPerfSample): string {
+  const avgFrameMs = Math.max(0.01, sample.avgFrameMs);
+  const fps = 1000 / avgFrameMs;
+  const avgText = avgFrameMs.toFixed(2);
+  const fpsText = fps.toFixed(1);
+  return (
+    `PERF Room ${sample.roomNumber}: avgFrameMs=${avgText} ` +
+    `frameTimeMs=${avgText} fps=${fpsText} avgFps=${fpsText} ` +
+    `frames=${sample.frames}`
+  );
+}
+
 export function isVerifyRequested(search: string): boolean {
   return new URLSearchParams(search).get("verify") === "1";
 }

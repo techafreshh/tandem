@@ -49,6 +49,7 @@ import {
   disposeGroup,
   fitCamera,
   snapLeaderCamera,
+  syncRendererSize,
   updateLeaderCamera,
 } from "./render/scene";
 import { createToysVisual, updateToysVisual, type ToysVisual } from "./render/toys";
@@ -97,6 +98,7 @@ import {
   type VersusPlayer,
 } from "./versus/versus";
 import {
+  formatVerifyPerfLine,
   isVerifyRequested,
   mountVerifyReport,
   runVerifySuite,
@@ -198,6 +200,14 @@ declare global {
         musicState: AudioSnapshot["musicState"];
         audioUnlocked: boolean;
         unlocked: boolean;
+        audioUnlockPending: boolean;
+        unlockPending: boolean;
+        fps: number;
+        avgFps: number;
+        frameTimeMs: number;
+        avgFrameTimeMs: number;
+        perfFrames: number;
+        perf: PerfSnapshot;
         audioEvents: string[];
         audioSource: AudioSnapshot["audioSource"];
         synthOnly: boolean;
@@ -335,6 +345,7 @@ declare global {
       getStars: () => WorldSnapshot["stars"];
       getSave: () => SaveV1;
       getAudioState: () => AudioSnapshot;
+      getPerf: () => PerfSnapshot;
       openMap: () => void;
       startRoom: (roomIndex: number) => void;
       toggleMute: () => boolean;
@@ -1008,6 +1019,7 @@ window.__tandem = {
     const save = saveStore.get();
     const composition = compositionFor(assignments);
     const vs = versusSnapshot();
+    const perf = perfSnapshot();
     return {
     ...state,
     ...snapshot,
@@ -1065,6 +1077,14 @@ window.__tandem = {
     musicState: audioState.musicState,
     audioUnlocked: audioState.unlocked,
     unlocked: audioState.unlocked,
+    audioUnlockPending: audioState.unlockPending,
+    unlockPending: audioState.unlockPending,
+    fps: perf.fps,
+    avgFps: perf.avgFps,
+    frameTimeMs: perf.frameTimeMs,
+    avgFrameTimeMs: perf.avgFrameTimeMs,
+    perfFrames: perf.frames,
+    perf,
     // Copy: a snapshot handed to a probe must not alias (or be able to
     // forge) the live internal log.
     audioEvents: [...audio.events],
@@ -1206,6 +1226,7 @@ window.__tandem = {
   getStars: () => worldSnapshot(world).stars,
   getSave: () => saveStore.get(),
   getAudioState: () => audio.getState(),
+  getPerf: () => perfSnapshot(),
   toggleMute: () => audio.toggleMute(),
   setMuted: (muted: boolean) => audio.setMuted(muted),
   setVolume: (volume: number) => audio.setVolume(volume),
@@ -1223,11 +1244,80 @@ window.__tandem = {
 
 let lastTime = performance.now();
 
+// Rolling rendered-frame tracker (issue #18): a ring buffer of the
+// last 180 RAF deltas backing the fps/frame-time reads on
+// `__tandem.getState()`, `__tandem.getPerf()`, and the `?verify=1`
+// PERF line. Deltas over 250 ms are tab-hidden gaps, not gameplay
+// frames, so they are excluded rather than poisoning the average.
+const FRAME_SAMPLE_CAPACITY = 180;
+const frameSamples = new Float64Array(FRAME_SAMPLE_CAPACITY);
+let frameSampleCount = 0;
+let frameSampleIndex = 0;
+let frameSampleSum = 0;
+let lastViewportWidth = window.innerWidth;
+let lastViewportHeight = window.innerHeight;
+
+function recordFrameDelta(deltaMs: number): void {
+  if (!(deltaMs > 0) || deltaMs > 250) return;
+  if (frameSampleCount < FRAME_SAMPLE_CAPACITY) {
+    frameSampleCount += 1;
+  } else {
+    frameSampleSum -= frameSamples[frameSampleIndex];
+  }
+  frameSamples[frameSampleIndex] = deltaMs;
+  frameSampleSum += deltaMs;
+  frameSampleIndex = (frameSampleIndex + 1) % FRAME_SAMPLE_CAPACITY;
+}
+
+interface PerfSnapshot {
+  fps: number;
+  avgFps: number;
+  frameTimeMs: number;
+  avgFrameTimeMs: number;
+  frames: number;
+}
+
+function perfSnapshot(): PerfSnapshot {
+  if (frameSampleCount === 0) {
+    return { fps: 0, avgFps: 0, frameTimeMs: 0, avgFrameTimeMs: 0, frames: 0 };
+  }
+  const avgFrameTimeMs = frameSampleSum / frameSampleCount;
+  const fps = 1000 / avgFrameTimeMs;
+  return {
+    fps,
+    avgFps: fps,
+    frameTimeMs: avgFrameTimeMs,
+    avgFrameTimeMs,
+    frames: frameSampleCount,
+  };
+}
+
 function animate(now: number): void {
   requestAnimationFrame(animate);
 
-  const frameSeconds = Math.min((now - lastTime) / 1000, 0.25);
+  const frameDeltaMs = now - lastTime;
+  recordFrameDelta(frameDeltaMs);
+  const frameSeconds = Math.min(frameDeltaMs / 1000, 0.25);
   lastTime = now;
+
+  // Resize safety net (#18): the scene's resize listener covers the
+  // common paths, but a missed event (device-metrics override,
+  // visual-viewport-only change) must never leave a stale buffer.
+  // Two integer compares per frame; the sync itself runs on change.
+  if (
+    window.innerWidth !== lastViewportWidth ||
+    window.innerHeight !== lastViewportHeight
+  ) {
+    lastViewportWidth = window.innerWidth;
+    lastViewportHeight = window.innerHeight;
+    syncRendererSize(
+      renderer,
+      camera,
+      lastViewportWidth,
+      lastViewportHeight,
+      inVersus ? TUNING.VERSUS_VIEW_WIDTH : TUNING.VIEW_WIDTH,
+    );
+  }
 
   const inRoom = mode === "room";
   if (inRoom) {
@@ -1380,9 +1470,10 @@ function animate(now: number): void {
 }
 
 // Verify mode (issue #14): with `?verify=1`, run the scripted-input
-// suite headlessly on fresh sim state before the first frame. It never
-// touches the live scene, save store, audio, HUD, or game mode, so
-// normal play without the flag is completely unchanged.
+// suite headlessly on fresh sim state before the first frame. The suite
+// itself never touches the live scene, save store, audio, HUD, or game
+// mode; afterwards (#18) the perf sampler loads Room 9 live for its
+// measurement. Normal play without the flag is completely unchanged.
 function runVerifyMode(): void {
   if (!isVerifyRequested(window.location.search)) return;
   const report = runVerifySuite();
@@ -1390,6 +1481,59 @@ function runVerifyMode(): void {
     console.log(line);
   }
   mountVerifyReport(report);
+  sampleVerifyPerf();
+}
+
+/**
+ * Perf sampling for `?verify=1` (issue #18): load Room 9 — the
+ * densest room — into the live scene (the suite above already ran
+ * headlessly and is unaffected), let the default bot-both
+ * composition play it, and report real RAF deltas as one PERF line
+ * to the console and the verify-output element once ~120 steady-state
+ * frames (past a 0.5 s warmup) are collected. Loads the room directly
+ * (not via `startRoom`, whose unlock gate would block a fresh save).
+ * Sampling failures are swallowed: the verify report must never be
+ * broken by its own measurement.
+ */
+function sampleVerifyPerf(): void {
+  try {
+    const roomIndex = 8; // Room 9, the frame-budget room.
+    currentRoomIndex = roomIndex;
+    loadRoomWorld(roomIndex);
+    resetRun();
+    const deltas: number[] = [];
+    let lastSample = performance.now();
+    const startedAt = lastSample;
+    const collect = (now: number): void => {
+      const delta = now - lastSample;
+      lastSample = now;
+      const elapsed = now - startedAt;
+      // The first ~0.5 s pays shader compilation and room-load
+      // hitches; the perf line measures steady-state gameplay.
+      if (elapsed > 500 && delta > 0 && delta <= 250) deltas.push(delta);
+      if ((deltas.length >= 120 && elapsed >= 2500) || elapsed >= 6000) {
+        if (deltas.length > 0) {
+          const avg =
+            deltas.reduce((sum, value) => sum + value, 0) / deltas.length;
+          const line = formatVerifyPerfLine({
+            roomNumber: 9,
+            avgFrameMs: avg,
+            frames: deltas.length,
+          });
+          console.log(line);
+          const element = document.getElementById("verify-output");
+          if (element) {
+            element.textContent = `${element.textContent}\n${line}`;
+          }
+        }
+        return;
+      }
+      requestAnimationFrame(collect);
+    };
+    requestAnimationFrame(collect);
+  } catch {
+    // Perf sampling is advisory; the VERIFY lines above are the report.
+  }
 }
 
 // Versus autostart (`?versus=1`, mirroring `?verify=1`): fresh match on
@@ -1398,6 +1542,28 @@ function isVersusRequested(search: string): boolean {
   return new URLSearchParams(search).get("versus") === "1";
 }
 
+/**
+ * Offline shell registration (issue #18, production builds only):
+ * the precaching service worker (public/sw.js) lets a reload with
+ * the network disabled still boot from cache. Registration failures
+ * (insecure contexts, unsupported browsers) are silent — the game
+ * simply keeps its online-only behaviour there.
+ */
+function registerOfflineShell(): void {
+  try {
+    const metaEnv = (
+      import.meta as unknown as { env?: { PROD?: boolean } }
+    ).env;
+    if (metaEnv?.PROD !== true) return;
+    if (!("serviceWorker" in navigator)) return;
+    const workerUrl = new URL("sw.js", window.location.href).href;
+    void navigator.serviceWorker.register(workerUrl).catch(() => {});
+  } catch {
+    // Offline support is progressive enhancement only.
+  }
+}
+
+registerOfflineShell();
 runVerifyMode();
 if (isVersusRequested(window.location.search)) startVersus();
 requestAnimationFrame(animate);

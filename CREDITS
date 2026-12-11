@@ -11,8 +11,11 @@ Spoken with the browser speechSynthesis API (src/audio/audio.ts). No
 pre-recorded voice clips are bundled.
 
 Fonts
-No font files are bundled. The interface uses the system font stack
-(system-ui, sans-serif).
+No font files are bundled and none are downloaded. The interface uses
+the rounded system stack (ui-rounded, "SF Pro Rounded", system-ui,
+sans-serif) declared in index.html — the system-fallback option of
+issue #18, so the first frame never waits on (or warns about) a font
+network request, online or offline.
 
 Future clips
 Audio clips may be added only from public-domain (CC0) or

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGroupByMaterial } from "./merge";
 
 /** Layer drift per unit of blob travel; far layers drift least. */
 export const PARALLAX_FAR = 0.08;
@@ -49,6 +50,8 @@ function triangleGeometry(): THREE.BufferGeometry {
     "position",
     new THREE.Float32BufferAttribute([0, 0, 0, 0, -0.18, 0, 0.4, -0.09, 0], 3),
   );
+  // Indexed so same-material flags can merge (#18).
+  geometry.setIndex([0, 1, 2]);
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -56,9 +59,13 @@ function triangleGeometry(): THREE.BufferGeometry {
 export function createCarnivalBackground(): CarnivalBackground {
   // Shared unit geometries scaled per mesh, and one material per palette color.
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
-  const unitSphere = new THREE.SphereGeometry(1, 24, 16);
-  const unitCone = new THREE.ConeGeometry(1, 1, 24);
-  const unitCircle = new THREE.CircleGeometry(1, 32);
+  // Segment counts trimmed for #18's frame budget: at these screen
+  // sizes (≤ ~80 px radius) 18x12 / 16 / 24-gon silhouettes are
+  // indistinguishable from the previous denser ones, at a fraction of
+  // the vertex cost on software rasterizers.
+  const unitSphere = new THREE.SphereGeometry(1, 18, 12);
+  const unitCone = new THREE.ConeGeometry(1, 1, 16);
+  const unitCircle = new THREE.CircleGeometry(1, 24);
   const flagTriangle = triangleGeometry();
 
   const materials = new Map<number, THREE.MeshBasicMaterial>();
@@ -112,6 +119,9 @@ export function createCarnivalBackground(): CarnivalBackground {
     flag.position.set(0.02, poleTopY + 0.44, 0);
     tent.add(flag);
 
+    // #18: collapse the tent's same-color parts into merged meshes
+    // (8 draw calls → 4) without changing a single pixel.
+    mergeGroupByMaterial(tent);
     return tent;
   }
 
@@ -130,6 +140,7 @@ export function createCarnivalBackground(): CarnivalBackground {
       puff.position.set(puffX * scale, puffY * scale, 0);
       cloud.add(puff);
     }
+    mergeGroupByMaterial(cloud);
     return cloud;
   }
 
@@ -158,6 +169,9 @@ export function createCarnivalBackground(): CarnivalBackground {
       makeTent(tentX, -1.2, 3.4, 2.0, CARNIVAL_COLORS.pink, CARNIVAL_COLORS.white, 0),
     );
   }
+  // #18: sun + rays share one material and never move within the
+  // layer — merge them (the only direct mesh children of farLayer).
+  mergeGroupByMaterial(farLayer);
 
   // Mid layer: balloon clusters and bunting.
   const midLayer = new THREE.Group();
@@ -220,6 +234,9 @@ export function createCarnivalBackground(): CarnivalBackground {
     bunting.position.set(buntX, 4.7 - sag, 0);
     midLayer.add(bunting);
   }
+  // #18: bunting flags are static per color (balloon groups are
+  // nested and keep animating untouched).
+  mergeGroupByMaterial(midLayer);
 
   // Near layer: smaller tents framing the playfield.
   const nearLayer = new THREE.Group();
