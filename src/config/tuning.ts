@@ -44,6 +44,15 @@ export const TUNING = {
   VERSUS_WIN_SCORE: 3,
   VERSUS_BANNER_TIME: 2.0,
   VERSUS_CAMERA_SMOOTHING: 6,
+  // Party mutators (#16, post-campaign flavour only): low gravity at
+  // 0.5x both gravities roughly doubles jump apex and time-to-apex
+  // (acceptance needs only +20%), slippery floor eases grounded vx
+  // toward its target at 24 tiles/s^2 (a full-speed release coasts
+  // ~1.3 tiles instead of stopping in one step), and giant head
+  // scales the whole blob group by 1.8x.
+  MUTATOR_LOW_GRAVITY_MULTIPLIER: 0.5,
+  MUTATOR_SLIPPERY_ACCELERATION: 24,
+  MUTATOR_GIANT_HEAD_SCALE: 1.8,
   // Bot partner (#12): fills whichever role a human left unclaimed. The
   // reaction delay must stay inside the 0.12-0.25 s acceptance band, so
   // the sampled range is clamped tighter ([0.15, 0.21]) to leave margin

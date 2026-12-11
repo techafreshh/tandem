@@ -132,6 +132,84 @@ describe("variable jump height", () => {
   });
 });
 
+describe("low gravity mutator (#16)", () => {
+  function jumpMetrics(
+    holdSteps: number,
+    gravityMultiplier?: number,
+  ): { apex: number; stepsToApex: number } {
+    const state = groundedBody();
+    let apex = 0;
+    let stepsToApex = 0;
+    for (let i = 0; i < 400; i++) {
+      stepBody(
+        state,
+        { axis: 0, jumpHeld: i < holdSteps, jumpPressed: i === 0 },
+        TUNING.SIM_DT,
+        { gravityMultiplier },
+      );
+      const height = state.y - TUNING.BODY_HALF_H;
+      if (height > apex) {
+        apex = height;
+        stepsToApex = i + 1;
+      }
+      if (i > 0 && state.grounded) break;
+    }
+    return { apex, stepsToApex };
+  }
+
+  it("held jump apex and time-to-apex each exceed baseline by >= 20%", () => {
+    const baseline = jumpMetrics(60);
+    const low = jumpMetrics(60, 0.5);
+    expect(low.apex).toBeGreaterThanOrEqual(baseline.apex * 1.2);
+    expect(low.stepsToApex).toBeGreaterThanOrEqual(baseline.stepsToApex * 1.2);
+  });
+
+  it("a tap still jumps lower than a hold under low gravity", () => {
+    const held = jumpMetrics(60, 0.5);
+    expect(jumpMetrics(0, 0.5).apex).toBeLessThan(held.apex);
+  });
+});
+
+describe("slippery floor mutator (#16)", () => {
+  const right: RoleInput = { axis: 1, jumpHeld: false, jumpPressed: false };
+
+  it("eases grounded vx up from standstill instead of snapping to full speed", () => {
+    const state = groundedBody({ x: -4 });
+    stepBody(state, right, TUNING.SIM_DT, { slipperyFloor: true });
+    expect(state.vx).toBeGreaterThan(0);
+    expect(state.vx).toBeLessThan(TUNING.RUN_SPEED * 0.5);
+  });
+
+  it("coasts measurably after release, far past the no-slippery baseline", () => {
+    function coastDistance(slippery: boolean): number {
+      const state = groundedBody({ x: -4 });
+      const options = { slipperyFloor: slippery };
+      let guard = 0;
+      while (state.vx < TUNING.RUN_SPEED && guard++ < 120) {
+        stepBody(state, right, TUNING.SIM_DT, options);
+      }
+      expect(state.vx).toBeCloseTo(TUNING.RUN_SPEED);
+      const coastStartX = state.x;
+      guard = 0;
+      while (state.vx !== 0 && guard++ < 120) {
+        stepBody(state, idle, TUNING.SIM_DT, options);
+      }
+      expect(state.vx).toBe(0);
+      expect(state.grounded).toBe(true);
+      return state.x - coastStartX;
+    }
+    const slipperyCoast = coastDistance(true);
+    expect(slipperyCoast).toBeGreaterThanOrEqual(0.8);
+    expect(slipperyCoast).toBeGreaterThan(coastDistance(false));
+  });
+
+  it("still snaps vx instantly while airborne (floor only)", () => {
+    const state = groundedBody({ x: 5, y: 3, grounded: false, vx: 0 });
+    stepBody(state, right, TUNING.SIM_DT, { slipperyFloor: true });
+    expect(state.vx).toBeCloseTo(TUNING.RUN_SPEED);
+  });
+});
+
 describe("deaths", () => {
   function dropIntoGap(state: BodyState): void {
     state.x = 1.5;

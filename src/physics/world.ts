@@ -389,6 +389,12 @@ function emitDeath(
   });
 }
 
+/** Optional per-step overrides forwarded to the body (party mutators, #16). */
+export interface StepWorldOptions {
+  gravityMultiplier?: number;
+  slipperyFloor?: boolean;
+}
+
 /**
  * One fixed world step: platforms move (carrying riders), the body steps
  * against the live solids, then springs/spikes/checkpoints/crumbles/cannons
@@ -399,6 +405,7 @@ export function stepWorld(
   body: BodyState,
   input: RoleInput,
   dt: number,
+  options: StepWorldOptions = {},
 ): WorldEvent[] {
   const events: WorldEvent[] = [];
   world.time += dt;
@@ -409,6 +416,8 @@ export function stepWorld(
   stepBody(body, input, dt, {
     solids: currentSolids(world),
     doorRect: world.def.door,
+    gravityMultiplier: options.gravityMultiplier,
+    slipperyFloor: options.slipperyFloor,
   });
   const diedThisStep = body.deaths > deathsBefore;
   if (diedThisStep) {

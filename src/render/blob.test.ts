@@ -129,6 +129,33 @@ describe("splat scale-pop", () => {
   });
 });
 
+describe("giant head mutator (#16)", () => {
+  it("scales the group by the tuning factor vs the same pose without it", () => {
+    const normal = createBlob();
+    updateBlobVisual(normal, poseAt(), 0, DT);
+    expect(normal.headScale).toBe(1);
+
+    const giant = createBlob();
+    updateBlobVisual(giant, poseAt({ giantHead: true }), 0, DT);
+    expect(giant.headScale).toBe(TUNING.MUTATOR_GIANT_HEAD_SCALE);
+    expect(giant.group.scale.x).toBeCloseTo(
+      normal.group.scale.x * TUNING.MUTATOR_GIANT_HEAD_SCALE,
+      5,
+    );
+    expect(giant.group.scale.y).toBeCloseTo(
+      normal.group.scale.y * TUNING.MUTATOR_GIANT_HEAD_SCALE,
+      5,
+    );
+  });
+
+  it("splat still activates at giant size", () => {
+    const visual = createBlob();
+    updateBlobVisual(visual, poseAt({ giantHead: true, splatTimer: 0.4 }), 0, DT);
+    expect(visual.splatActive).toBe(true);
+    expect(visual.headScale).toBe(TUNING.MUTATOR_GIANT_HEAD_SCALE);
+  });
+});
+
 describe("createBlob options (#15)", () => {
   it("defaults to the pink co-op blob named player", () => {
     const visual = createBlob();

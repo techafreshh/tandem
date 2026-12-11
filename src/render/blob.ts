@@ -29,6 +29,8 @@ export interface BlobPose {
   grounded: boolean;
   /** Seconds of splat remaining (physics-owned); absent/0 = no splat. */
   splatTimer?: number;
+  /** Party mutator (#16): pose the whole blob at giant-head scale. */
+  giantHead?: boolean;
 }
 
 export interface BlobVisual {
@@ -44,6 +46,8 @@ export interface BlobVisual {
   prevVy: number;
   splatActive: boolean;
   splatTimer: number;
+  /** Current giant-head group multiplier (1 unless the mutator is on). */
+  headScale: number;
   jumpAge: number;
   landAge: number;
   runPhase: number;
@@ -125,6 +129,7 @@ export function createBlob(options: CreateBlobOptions = {}): BlobVisual {
     prevVy: 0,
     splatActive: false,
     splatTimer: 0,
+    headScale: 1,
     jumpAge: Number.POSITIVE_INFINITY,
     landAge: Number.POSITIVE_INFINITY,
     runPhase: 0,
@@ -221,8 +226,11 @@ export function updateBlobVisual(
     eye.scale.set(EYE_RADIUS * eyePop, EYE_RADIUS * eyePop, 1);
   }
 
+  // Giant head (#16) multiplies the finished envelope scale so the
+  // jump/land/splat envelopes keep working at the bigger size.
+  visual.headScale = pose.giantHead === true ? TUNING.MUTATOR_GIANT_HEAD_SCALE : 1;
   visual.group.position.set(pose.x, pose.y, 1);
-  visual.group.scale.set(scaleX, scaleY, 1);
+  visual.group.scale.set(scaleX * visual.headScale, scaleY * visual.headScale, 1);
 
   // Pupils track the held steer axis directly (no smoothing lag), plus a
   // small vertical drift with vertical velocity.
