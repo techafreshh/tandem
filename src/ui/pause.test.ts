@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MUTATOR_DEFS } from "../mutators/mutators";
 import {
   modeAfterPauseToggle,
+  modeIgnoresStartKey,
   mutatorToggleLabel,
   mutatorsEntryLabel,
 } from "./pause";
@@ -18,6 +19,18 @@ describe("modeAfterPauseToggle", () => {
 
   it("leaves map unchanged", () => {
     expect(modeAfterPauseToggle("map")).toBe("map");
+  });
+});
+
+describe("modeIgnoresStartKey (#54)", () => {
+  it("lets the start handler run in room mode", () => {
+    expect(modeIgnoresStartKey("room")).toBe(false);
+  });
+
+  it("ignores Enter in paused, results, and map so focused buttons keep native activation", () => {
+    expect(modeIgnoresStartKey("paused")).toBe(true);
+    expect(modeIgnoresStartKey("results")).toBe(true);
+    expect(modeIgnoresStartKey("map")).toBe(true);
   });
 });
 

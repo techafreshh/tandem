@@ -22,6 +22,16 @@ export function modeAfterPauseToggle(mode: GameMode): GameMode {
   }
 }
 
+/**
+ * Modes that own Enter natively: a focused button keeps browser
+ * activation instead of the start handler running (cf. Space, #28).
+ * Results is included because `resetRun` hid/blurred the panel before
+ * the focused button's click could fire (#54).
+ */
+export function modeIgnoresStartKey(mode: GameMode): boolean {
+  return mode === "paused" || mode === "results" || mode === "map";
+}
+
 /** Entry-button label: exact "Mutators" unlocked, lock text when locked. */
 export function mutatorsEntryLabel(unlocked: boolean): string {
   return unlocked ? "Mutators" : "Mutators 🔒 LOCKED";
