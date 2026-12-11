@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ROOM_DEFS } from "../rooms/roomDefs";
 import {
+  formatVerifyPerfLine,
   isVerifyRequested,
   mountVerifyReport,
   recordScript,
@@ -113,6 +114,24 @@ describe("replay is a real simulation (negative control)", () => {
     };
     const replay = replayScript(ROOM_DEFS[0], truncated);
     expect(replay.clear).toBe(false);
+  });
+});
+
+describe("formatVerifyPerfLine (#18)", () => {
+  it("carries average frame time and fps in both spellings", () => {
+    const line = formatVerifyPerfLine({ roomNumber: 9, avgFrameMs: 16.62, frames: 120 });
+    expect(line).toContain("PERF Room 9");
+    expect(line).toContain("avgFrameMs=16.62");
+    expect(line).toContain("frameTimeMs=16.62");
+    expect(line).toContain("fps=60.2");
+    expect(line).toContain("avgFps=60.2");
+    expect(line).toContain("frames=120");
+  });
+
+  it("guards degenerate averages instead of printing Infinity", () => {
+    const line = formatVerifyPerfLine({ roomNumber: 9, avgFrameMs: 0, frames: 3 });
+    expect(line).not.toContain("Infinity");
+    expect(line).not.toContain("NaN");
   });
 });
 
