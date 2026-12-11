@@ -1,7 +1,9 @@
 import * as THREE from "three";
-import { DOOR_RECT, PLATFORMS, SPAWN, TUNING } from "../config/tuning";
+import { TUNING } from "../config/tuning";
+import { createWorldState, type WorldState } from "../physics/world";
 import { createBlob, type BlobVisual } from "./blob";
 import { createCarnivalBackground, type CarnivalBackground } from "./carnival";
+import { createToysVisual, type ToysVisual } from "./toys";
 
 export interface GameScene {
   canvas: HTMLCanvasElement;
@@ -10,6 +12,8 @@ export interface GameScene {
   camera: THREE.OrthographicCamera;
   blob: BlobVisual;
   carnival: CarnivalBackground;
+  world: WorldState;
+  toys: ToysVisual;
 }
 
 /** Frames the full room width; height follows the viewport aspect. */
@@ -28,7 +32,8 @@ export function fitCamera(
   camera.updateProjectionMatrix();
 }
 
-export function createScene(): GameScene {
+export function createScene(worldState?: WorldState): GameScene {
+  const world = worldState ?? createWorldState();
   const canvas = document.getElementById("game-canvas");
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error("game canvas missing");
@@ -54,20 +59,15 @@ export function createScene(): GameScene {
   const carnival = createCarnivalBackground();
   scene.add(carnival.group);
 
-  const lime = new THREE.MeshBasicMaterial({ color: 0x7ed321 });
-  for (const rect of PLATFORMS) {
-    const width = rect.maxX - rect.minX;
-    const height = rect.maxY - rect.minY;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, 1), lime);
-    mesh.position.set((rect.minX + rect.maxX) / 2, (rect.minY + rect.maxY) / 2, 0);
-    scene.add(mesh);
-  }
+  const toys = createToysVisual(world);
+  scene.add(toys.group);
 
+  const doorRect = world.def.door;
   const doorGroup = new THREE.Group();
-  const doorWidth = DOOR_RECT.maxX - DOOR_RECT.minX;
-  const doorHeight = DOOR_RECT.maxY - DOOR_RECT.minY;
-  const doorCenterX = (DOOR_RECT.minX + DOOR_RECT.maxX) / 2;
-  const doorCenterY = (DOOR_RECT.minY + DOOR_RECT.maxY) / 2;
+  const doorWidth = doorRect.maxX - doorRect.minX;
+  const doorHeight = doorRect.maxY - doorRect.minY;
+  const doorCenterX = (doorRect.minX + doorRect.maxX) / 2;
+  const doorCenterY = (doorRect.minY + doorRect.maxY) / 2;
   const frame = new THREE.Mesh(
     new THREE.BoxGeometry(doorWidth, doorHeight, 0.6),
     new THREE.MeshBasicMaterial({ color: 0x29b6f6 }),
@@ -87,8 +87,8 @@ export function createScene(): GameScene {
   scene.add(doorGroup);
 
   const blob = createBlob();
-  blob.group.position.set(SPAWN.x, SPAWN.y, 1);
+  blob.group.position.set(world.def.spawn.x, world.def.spawn.y, 1);
   scene.add(blob.group);
 
-  return { canvas, renderer, scene, camera, blob, carnival };
+  return { canvas, renderer, scene, camera, blob, carnival, world, toys };
 }

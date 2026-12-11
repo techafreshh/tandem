@@ -104,6 +104,31 @@ describe("squash and stretch envelopes", () => {
   });
 });
 
+describe("splat scale-pop", () => {
+  it("flattens wide with popped eyes while the splat timer runs", () => {
+    const visual = createBlob();
+    updateBlobVisual(visual, poseAt({ splatTimer: 0.4 }), 0, DT);
+    expect(visual.splatActive).toBe(true);
+    expect(visual.group.scale.y).toBeLessThan(0.6);
+    expect(visual.group.scale.x).toBeGreaterThan(1.3);
+    for (const eye of visual.eyes) {
+      expect(eye.scale.x).toBeGreaterThan(0.13);
+    }
+  });
+
+  it("eases back to a normal pose when the splat expires", () => {
+    const visual = createBlob();
+    updateBlobVisual(visual, poseAt({ splatTimer: 0.4 }), 0, DT);
+    updateBlobVisual(visual, poseAt({ splatTimer: 0 }), 0, DT);
+    expect(visual.splatActive).toBe(false);
+    expect(visual.group.scale.y).toBeCloseTo(1, 1);
+    expect(visual.group.scale.x).toBeCloseTo(1, 1);
+    for (const eye of visual.eyes) {
+      expect(eye.scale.x).toBeCloseTo(0.13, 5);
+    }
+  });
+});
+
 describe("stubby feet", () => {
   it("build two feet below the body", () => {
     const visual = createBlob();
