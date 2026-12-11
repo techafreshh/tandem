@@ -24,6 +24,7 @@ export interface ToysVisual {
   cannonBarrels: Map<string, THREE.Group>;
   cannonRecoilAges: Map<string, number>;
   checkpointFlags: Map<string, THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>>;
+  starGroups: Map<string, THREE.Group>;
   handleEvent: (event: WorldEvent) => void;
 }
 
@@ -234,6 +235,31 @@ export function createToysVisual(world: WorldState): ToysVisual {
     group.add(cannonGroup);
   }
 
+  // Collectible stars: a chunky 5-point shape, spun/bobbed while live and
+  // hidden the moment one is collected.
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const radius = i % 2 === 0 ? 0.36 : 0.17;
+    const angle = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const px = Math.cos(angle) * radius;
+    const py = Math.sin(angle) * radius;
+    if (i === 0) starShape.moveTo(px, py);
+    else starShape.lineTo(px, py);
+  }
+  starShape.closePath();
+  const starGeometry = new THREE.ShapeGeometry(starShape);
+  const starGroups = new Map<string, THREE.Group>();
+  for (const star of world.stars ?? []) {
+    const starGroup = new THREE.Group();
+    starGroup.name = `star-${star.def.id}`;
+    starGroup.position.set(star.def.x, star.def.y, 0.9);
+    const mesh = new THREE.Mesh(starGeometry, materialFor(CARNIVAL_COLORS.yellow));
+    mesh.name = `star-mesh-${star.def.id}`;
+    starGroup.add(mesh);
+    starGroups.set(star.def.id, starGroup);
+    group.add(starGroup);
+  }
+
   const confetti = createConfettiPool(240);
   const confettiMesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(0.15, 0.09),
@@ -260,9 +286,13 @@ export function createToysVisual(world: WorldState): ToysVisual {
     cannonBarrels,
     cannonRecoilAges,
     checkpointFlags,
+    starGroups,
     handleEvent(event: WorldEvent) {
       if (event.type === "spring") {
         springAges.set(event.springId, 0);
+      } else if (event.type === "star") {
+        const starGroup = starGroups.get(event.starId);
+        if (starGroup) starGroup.visible = false;
       } else if (event.type === "cannon") {
         cannonRecoilAges.set(event.cannonId, 0);
         confetti.spawnBurst(event.x, event.y, event.angle, event.count);
@@ -328,6 +358,15 @@ export function updateToysVisual(
       0.55 - Math.sin(cannon.angle) * recoil,
       0,
     );
+  }
+
+  for (const [index, star] of (world.stars ?? []).entries()) {
+    const starGroup = visual.starGroups.get(star.def.id);
+    if (!starGroup) continue;
+    starGroup.visible = !star.collected;
+    if (star.collected) continue;
+    starGroup.rotation.z = world.time * 2 + index * 0.7;
+    starGroup.position.y = star.def.y + Math.sin(world.time * 3 + index) * 0.07;
   }
 
   visual.confetti.update(step);
