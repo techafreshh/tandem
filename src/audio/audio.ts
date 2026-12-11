@@ -57,6 +57,8 @@ export interface AudioDeps {
   speechSynthesis?: unknown;
   SpeechSynthesisUtterance?: unknown;
   storage?: StorageLike | null;
+  /** v1 save settings (issue #8); when provided they win over legacy keys. */
+  initialSettings?: { volume: number; muted: boolean };
   setInterval?: (callback: () => void, ms: number) => unknown;
   clearInterval?: (id: unknown) => void;
   now?: () => number;
@@ -213,11 +215,21 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
   };
 
   let volume = DEFAULT_VOLUME;
-  const storedVolume = Number(readStorage(VOLUME_STORAGE_KEY));
-  if (readStorage(VOLUME_STORAGE_KEY) !== null && Number.isFinite(storedVolume)) {
-    volume = clampVolume(storedVolume);
+  let muted: boolean;
+  if (deps.initialSettings !== undefined) {
+    const initialVolume = deps.initialSettings.volume;
+    volume =
+      typeof initialVolume === "number" && Number.isFinite(initialVolume)
+        ? clampVolume(initialVolume)
+        : DEFAULT_VOLUME;
+    muted = deps.initialSettings.muted === true;
+  } else {
+    const storedVolume = Number(readStorage(VOLUME_STORAGE_KEY));
+    if (readStorage(VOLUME_STORAGE_KEY) !== null && Number.isFinite(storedVolume)) {
+      volume = clampVolume(storedVolume);
+    }
+    muted = readStorage(MUTED_STORAGE_KEY) === "true";
   }
-  let muted = readStorage(MUTED_STORAGE_KEY) === "true";
   let rememberedVolume = volume > 0 ? volume : DEFAULT_VOLUME;
 
   let ctx: AudioContextLike | null = null;
