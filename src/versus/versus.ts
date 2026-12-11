@@ -267,7 +267,10 @@ export function recordBubbleWrap(match: VersusMatch, wrap: BubbleWrapEvent): voi
 /**
  * Unions star collection between the two versus worlds: a star touched
  * by either body is collected in both, so it can be picked up (and
- * burst-granted) only once, by the first body to touch it.
+ * burst-granted) only once, by the first body to touch it. Both world
+ * counters are rewritten to the union collected count (the world-pool
+ * total shown by `worldSnapshot`), not a per-body pickup count —
+ * attribution lives in `match.stars` via `recordStar`.
  */
 export function syncVersusStars(world1: WorldState, world2: WorldState): void {
   const byId2 = new Map((world2.stars ?? []).map((star) => [star.id, star]));
@@ -280,6 +283,23 @@ export function syncVersusStars(world1: WorldState, world2: WorldState): void {
   }
   world1.counters.starPickups = (world1.stars ?? []).filter((s) => s.collected).length;
   world2.counters.starPickups = (world2.stars ?? []).filter((s) => s.collected).length;
+}
+
+/**
+ * Per-body star count for snapshots: in versus, the count attributed
+ * to that body by `recordStar`; never the twin worlds' counter, which
+ * `syncVersusStars` rewrites to the shared-pool union on both worlds
+ * (reading it would credit P1 with P2's pickups). Outside versus there
+ * is no match attribution, so fall back to the body's world counter.
+ */
+export function attributedStarCount(
+  match: VersusMatch,
+  player: VersusPlayer,
+  worldStarPickups: number,
+  inVersus: boolean,
+): number {
+  if (!inVersus) return worldStarPickups;
+  return player === 1 ? match.stars.p1 : match.stars.p2;
 }
 
 const CRUMBLE_STATE_RANK: Record<CrumbleState, number> = {

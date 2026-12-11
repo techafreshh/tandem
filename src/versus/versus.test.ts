@@ -10,6 +10,7 @@ import {
 } from "../physics/world";
 import {
   applyBubbleWrap,
+  attributedStarCount,
   bubbleWrapFor,
   createVersusMatch,
   leaderPlayer,
@@ -207,6 +208,50 @@ describe("shared stars", () => {
     expect(w1.stars[1].collected).toBe(true);
     expect(w1.counters.starPickups).toBe(2);
     expect(w2.counters.starPickups).toBe(2);
+  });
+
+  it("attributed counts follow recordStar per body while world counters stay union", () => {
+    const w1 = createWorldState();
+    const w2 = createWorldState();
+    const match = createVersusMatch();
+    w1.stars[0].collected = true;
+    w2.stars[1].collected = true;
+    recordStar(match, 1, w1.stars[0].id);
+    recordStar(match, 2, w2.stars[1].id);
+    syncVersusStars(w1, w2);
+    expect(w1.counters.starPickups).toBe(2);
+    expect(w2.counters.starPickups).toBe(2);
+    expect(attributedStarCount(match, 1, w1.counters.starPickups, true)).toBe(1);
+    expect(attributedStarCount(match, 2, w2.counters.starPickups, true)).toBe(1);
+  });
+
+  it("a P2-only stepped pickup attributes to P2 only after syncVersusStars", () => {
+    const w1 = createWorldState();
+    const w2 = createWorldState();
+    const body1 = createBodyState();
+    const body2 = createBodyState();
+    const match = createVersusMatch();
+    body2.x = 4;
+    body2.y = TUNING.BODY_HALF_H;
+    const events = stepWorld(w2, body2, idleInput, DT);
+    expect(events.filter((event) => event.type === "star")).toEqual([
+      expect.objectContaining({ type: "star", starId: "r1-star-ground", stars: 1 }),
+    ]);
+    recordStar(match, 2, "r1-star-ground", 4, 1);
+    syncVersusStars(w1, w2);
+    expect(w1.stars.find((star) => star.id === "r1-star-ground")?.collected).toBe(true);
+    expect(w2.stars.find((star) => star.id === "r1-star-ground")?.collected).toBe(true);
+    expect(w1.counters.starPickups).toBe(1);
+    expect(w2.counters.starPickups).toBe(1);
+    expect(attributedStarCount(match, 1, w1.counters.starPickups, true)).toBe(0);
+    expect(attributedStarCount(match, 2, w2.counters.starPickups, true)).toBe(1);
+  });
+
+  it("attributedStarCount falls back to the world counter outside versus", () => {
+    const match = createVersusMatch();
+    recordStar(match, 1, "s1");
+    expect(attributedStarCount(match, 1, 2, false)).toBe(2);
+    expect(attributedStarCount(match, 2, 0, false)).toBe(0);
   });
 
   it("recordStar counts once per star id per player", () => {
