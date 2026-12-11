@@ -1,0 +1,21 @@
+Tandem — asset credits
+
+Audio
+Synth-only, no bundled audio assets.
+All music and sound effects are synthesized at runtime with the WebAudio
+API in src/audio/audio.ts (procedural oscillator/noise envelopes and a
+procedural looping tune). No audio files are bundled or downloaded.
+
+Voice barks
+Spoken with the browser speechSynthesis API (src/audio/audio.ts). No
+pre-recorded voice clips are bundled.
+
+Fonts
+No font files are bundled. The interface uses the system font stack
+(system-ui, sans-serif).
+
+Future clips
+Audio clips may be added only from public-domain (CC0) or
+attribution-required (CC-BY) sources. Any clip placed in public/audio/
+must be listed in this file by filename, creator, and licence before it
+ships, and the synthesized fallback in src/audio/audio.ts must remain.
