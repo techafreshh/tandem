@@ -126,6 +126,9 @@ export function createBotPartner(
   let waypointIndex = 0;
   let pendingJumpAt: number | null = null;
   let holdUntil: number | null = null;
+  // STEER spring-rise latch: set on a spring launch, cleared on
+  // grounding or when the rise ends (see sampleSteer).
+  let springRising = false;
   // The HOP sensor rearms after a grounded sample with a clear sensor,
   // or after a fired/scheduled jump has fully landed grounded past
   // BOT_REARM_COOLDOWN_SECONDS — otherwise a short jump landing back
@@ -149,6 +152,7 @@ export function createBotPartner(
     waypointIndex = 0;
     pendingJumpAt = null;
     holdUntil = null;
+    springRising = false;
     armed = true;
     disarmedAt = null;
   }
@@ -250,6 +254,25 @@ export function createBotPartner(
     );
   }
 
+  /**
+   * An overhead platform still above the feet whose x-span overlaps
+   * the body span expanded by the blocked-step margin — the ledge a
+   * spring rise is aiming for.
+   */
+  function hasOverheadPlatform(observation: BotObservation): boolean {
+    const feet = feetY(observation);
+    const margin = TUNING.BOT_BLOCKED_STEP_TILES;
+    const minX = observation.x - TUNING.BODY_HALF_W - margin;
+    const maxX = observation.x + TUNING.BODY_HALF_W + margin;
+    return observation.platforms.some(
+      (platform) =>
+        platform.rect.minY > feet &&
+        platform.rect.maxY > feet &&
+        platform.rect.maxX > minX &&
+        platform.rect.minX < maxX,
+    );
+  }
+
   /** HOP sensor: gap / spike / blocked step-up / waypoint backstop. */
   function sensorTriggered(
     observation: BotObservation,
@@ -308,6 +331,24 @@ export function createBotPartner(
   function sampleSteer(observation: BotObservation): RoleInput {
     if (observation.clear) return { ...IDLE };
     const target = realign(observation);
+
+    // A spring launches at SPRING_VELOCITY (17), above JUMP_VELOCITY
+    // (14.3), while a sampled post-jump velocity is at most ~13.8 —
+    // so vy above JUMP_VELOCITY identifies a spring rise. Steering
+    // east during that rise bonks the underside of the overhead ledge
+    // the spring is aiming for and drops the body beneath it, so hold
+    // axis 0 until the feet pass that platform's underside. Early
+    // return is safe: steer sampling consumes no RNG.
+    if (observation.vy > TUNING.JUMP_VELOCITY) springRising = true;
+    if (observation.grounded || observation.vy <= 0) springRising = false;
+    if (
+      springRising &&
+      !observation.grounded &&
+      observation.vy > 0 &&
+      hasOverheadPlatform(observation)
+    ) {
+      return { axis: 0, jumpHeld: false, jumpPressed: false };
+    }
 
     // Sinusoidal wobble around the waypoint: as the body chases the
     // wobbled point and overshoots it, the axis sign flips naturally.
