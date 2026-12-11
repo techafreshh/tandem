@@ -270,7 +270,9 @@ window.__tandem = {
     musicState: audioState.musicState,
     audioUnlocked: audioState.unlocked,
     unlocked: audioState.unlocked,
-    audioEvents: audio.events,
+    // Copy: a snapshot handed to a probe must not alias (or be able to
+    // forge) the live internal log.
+    audioEvents: [...audio.events],
     audio: audioState,
     };
   },

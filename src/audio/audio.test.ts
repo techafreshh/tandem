@@ -129,6 +129,7 @@ type FakeContext = InstanceType<ReturnType<typeof makeFakeContextClass>["FakeCon
 class FakeUtterance {
   rate = 1;
   pitch = 1;
+  volume = 1;
   constructor(public text: string) {}
 }
 
@@ -447,25 +448,50 @@ describe("music scheduler", () => {
     expect(MUSIC_MELODY).toHaveLength(32);
   });
 
-  it("tick schedules bass/chord/melody notes and wraps the loop", () => {
+  it("tick after a long gap resyncs instead of bursting missed notes in the past", () => {
     const h = makeHarness();
     h.audio.unlock();
     const ctx = h.ctxClass.instances[0];
     const tick = h.tick.current;
     expect(tick).not.toBeNull();
     const before = ctx.oscillators.length;
-    // Jump the clock far ahead: the lookahead loop must schedule many steps
-    // (more than one full 32-step loop) without error.
+    // Jump the clock far ahead (hidden tab / sleep): the tick must resync
+    // nextNoteTime instead of scheduling every missed step in the past.
     ctx.currentTime = 30;
     tick!();
-    expect(ctx.oscillators.length).toBeGreaterThan(before + 32);
-    // A second far-future tick keeps scheduling (step index wrapped).
+    const burst = ctx.oscillators.slice(before);
+    expect(burst.length).toBeLessThan(32);
+    expect(burst.every((osc) => osc.startedAt.every((t) => t >= 30))).toBe(true);
+    // A second far-future tick behaves the same way.
     const mid = ctx.oscillators.length;
     ctx.currentTime = 60;
     tick!();
-    expect(ctx.oscillators.length).toBeGreaterThan(mid);
+    const second = ctx.oscillators.slice(mid);
+    expect(second.length).toBeLessThan(32);
+    expect(second.every((osc) => osc.startedAt.every((t) => t >= 60))).toBe(true);
     h.audio.stopMusic();
     expect(h.audio.getState().musicPlaying).toBe(false);
+    h.audio.dispose();
+  });
+
+  it("gradual ticks schedule bass/chord/melody notes and wrap the loop", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    const tick = h.tick.current;
+    expect(tick).not.toBeNull();
+    const eighth = 60 / 132 / 2;
+    const before = ctx.oscillators.length;
+    // Advance one eighth at a time for more than a full 32-step loop.
+    for (let i = 0; i < 40; i++) {
+      ctx.currentTime += eighth;
+      const atTick = ctx.currentTime;
+      const scheduledBefore = ctx.oscillators.length;
+      tick!();
+      const scheduled = ctx.oscillators.slice(scheduledBefore);
+      expect(scheduled.every((osc) => osc.startedAt.every((t) => t >= atTick - eighth))).toBe(true);
+    }
+    expect(ctx.oscillators.length).toBeGreaterThan(before + 32);
     h.audio.dispose();
   });
 });
@@ -482,6 +508,32 @@ describe("barks", () => {
     expect(h.speech.spoken).toHaveLength(2);
     expect(h.speech.spoken[0].rate).toBeCloseTo(1.1);
     expect(h.speech.spoken[0].pitch).toBeCloseTo(1.2);
+    h.audio.dispose();
+  });
+
+  it("muted barks log but do not speak; unmuting restores speech", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.setVolume(0.4);
+    h.audio.toggleMute();
+    expect(h.audio.getState().masterGain).toBe(0);
+    h.audio.bark("AGAIN!");
+    expect(h.audio.events).toContain("AGAIN!");
+    expect(h.speech.spoken).toHaveLength(0);
+    h.audio.toggleMute();
+    h.audio.bark("AGAIN!");
+    expect(h.speech.spoken.map((u) => u.text)).toEqual(["AGAIN!"]);
+    expect(h.speech.spoken[0].volume).toBeCloseTo(0.4);
+    h.audio.dispose();
+  });
+
+  it("volume 0 barks log but do not speak", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.setVolume(0);
+    h.audio.bark("WHEE!");
+    expect(h.audio.events).toContain("WHEE!");
+    expect(h.speech.spoken).toHaveLength(0);
     h.audio.dispose();
   });
 

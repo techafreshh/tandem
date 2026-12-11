@@ -489,6 +489,10 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
     events.push(text);
     if (disposed) return;
     try {
+      // Muted / volume 0: the log already recorded the bark; do not speak
+      // (and do not consume the throttle slot, so unmuting restores speech).
+      const gain = effectiveGain();
+      if (gain <= 0) return;
       const at = now();
       const last = lastBarkAt.get(text);
       if (last !== undefined && at - last < BARK_THROTTLE_MS) return;
@@ -506,9 +510,15 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
       const utterance = new (UtteranceCtor as new (text: string) => {
         rate?: number;
         pitch?: number;
+        volume?: number;
       })(text);
       utterance.rate = 1.1;
       utterance.pitch = 1.2;
+      try {
+        utterance.volume = gain;
+      } catch {
+        // A read-only fake/impl volume must not silence the bark.
+      }
       (speak as (this: unknown, utterance: unknown) => void).call(synth, utterance);
     } catch {
       // Missing/broken speech APIs are silent no-ops; the log already recorded.
@@ -553,6 +563,11 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
   function musicTick(): void {
     if (!ctx || !musicPlaying || disposed) return;
     try {
+      // Resync after any scheduling gap (hidden tab, sleep, resume) so
+      // missed steps are not burst-scheduled with start times in the past.
+      if (nextNoteTime < ctx.currentTime) {
+        nextNoteTime = ctx.currentTime + 0.05;
+      }
       const eighth = 60 / MUSIC_BPM / 2;
       while (nextNoteTime < ctx.currentTime + 0.12) {
         scheduleStep(currentStep, nextNoteTime);
