@@ -97,6 +97,7 @@ function makeFakeContextClass() {
     sources: FakeBufferSource[] = [];
     filters: FakeFilter[] = [];
     resume = vi.fn(async () => {});
+    close = vi.fn(async () => {});
     constructor() {
       instances.push(this);
     }
@@ -287,6 +288,102 @@ describe("lazy, idempotent unlock", () => {
     h.audio.playBoing();
     expect(h.audio.events).toEqual(["boing"]);
     expect(h.ctxClass.instances).toHaveLength(0);
+  });
+});
+
+describe("dispose (issue #34)", () => {
+  it("resolves only after close() settles", async () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    if (!ctx) throw new Error("context missing");
+    let settled = false;
+    let resolveClose: () => void = () => {};
+    ctx.close.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveClose = () => {
+            settled = true;
+            resolve();
+          };
+        }),
+    );
+    const done = h.audio.dispose();
+    let doneSettled = false;
+    void done.then(() => {
+      doneSettled = true;
+    });
+    expect(ctx.close).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+    expect(doneSettled).toBe(false);
+    resolveClose();
+    await done;
+    expect(settled).toBe(true);
+    expect(doneSettled).toBe(true);
+  });
+
+  it("never rejects and leaks no unhandled rejection when close() rejects", async () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    if (!ctx) throw new Error("context missing");
+    ctx.close.mockRejectedValueOnce(new Error("close failed"));
+    const leaked: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      leaked.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    let done: Promise<void>;
+    try {
+      // Unawaited, as production fire-and-forget callers will invoke it.
+      done = h.audio.dispose();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(leaked).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+    await expect(done!).resolves.toBeUndefined();
+    expect(ctx.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("never rejects when close() throws synchronously, and disposal still applies", async () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    if (!ctx) throw new Error("context missing");
+    ctx.close.mockImplementationOnce(() => {
+      throw new Error("close failed");
+    });
+    let done!: Promise<void>;
+    expect(() => {
+      done = h.audio.dispose();
+    }).not.toThrow();
+    await expect(done).resolves.toBeUndefined();
+    h.audio.unlock();
+    expect(h.ctxClass.instances).toHaveLength(1);
+  });
+
+  it("resolves with no context and with no close method", async () => {
+    const neverUnlocked = makeHarness();
+    await expect(neverUnlocked.audio.dispose()).resolves.toBeUndefined();
+
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    if (!ctx) throw new Error("context missing");
+    (ctx as unknown as { close: unknown }).close = undefined;
+    await expect(h.audio.dispose()).resolves.toBeUndefined();
+  });
+
+  it("is idempotent: close() runs exactly once across repeated dispose()", async () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    if (!ctx) throw new Error("context missing");
+    await h.audio.dispose();
+    await h.audio.dispose();
+    expect(ctx.close).toHaveBeenCalledTimes(1);
   });
 });
 
