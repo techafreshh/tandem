@@ -525,6 +525,32 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
 
   // --- Barks (speechSynthesis, always logged) --------------------------------
 
+  /** Resolved at call time so injected fakes / replaced globals are honored. */
+  function resolveSpeechSynthesis(): unknown {
+    return (
+      deps.speechSynthesis ??
+      (globalThis as { speechSynthesis?: unknown }).speechSynthesis
+    );
+  }
+
+  /**
+   * Flush any queued/speaking bark so muting is instant silence (#32):
+   * speech bypasses masterGainNode, so zeroing gain alone cannot stop an
+   * utterance already handed to speak(). Missing/broken speech APIs are
+   * silent no-ops, matching bark().
+   */
+  function cancelSpeech(): void {
+    try {
+      const synth = resolveSpeechSynthesis();
+      if (!synth) return;
+      const cancel = (synth as { cancel?: unknown }).cancel;
+      if (typeof cancel !== "function") return;
+      (cancel as (this: unknown) => void).call(synth);
+    } catch {
+      // Missing/broken speech APIs are silent no-ops, matching bark().
+    }
+  }
+
   function bark(text: string): void {
     events.push("bark");
     events.push(text);
@@ -539,9 +565,7 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
       if (last !== undefined && at - last < BARK_THROTTLE_MS) return;
       lastBarkAt.set(text, at);
 
-      const synth =
-        deps.speechSynthesis ??
-        (globalThis as { speechSynthesis?: unknown }).speechSynthesis;
+      const synth = resolveSpeechSynthesis();
       const UtteranceCtor =
         deps.SpeechSynthesisUtterance ??
         (globalThis as { SpeechSynthesisUtterance?: unknown }).SpeechSynthesisUtterance;
@@ -749,11 +773,13 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
   // --- Mute / volume ------------------------------------------------------------
 
   function setMuted(next: boolean): void {
+    const wasAudible = effectiveGain() > 0;
     muted = Boolean(next);
     if (!muted && volume <= 0) volume = rememberedVolume;
     if (muted && volume > 0) rememberedVolume = volume;
     persist();
     applyGain();
+    if (wasAudible && effectiveGain() <= 0) cancelSpeech();
     notify();
   }
 
@@ -764,6 +790,7 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
 
   function setVolume(next: number): void {
     if (typeof next !== "number" || !Number.isFinite(next)) return;
+    const wasAudible = effectiveGain() > 0;
     volume = clampVolume(next);
     if (volume > 0) {
       rememberedVolume = volume;
@@ -771,6 +798,7 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
     }
     persist();
     applyGain();
+    if (wasAudible && effectiveGain() <= 0) cancelSpeech();
     notify();
   }
 

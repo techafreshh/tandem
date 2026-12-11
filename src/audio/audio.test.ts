@@ -142,6 +142,7 @@ function makeFakeSpeech() {
     speak: (utterance: FakeUtterance) => {
       spoken.push(utterance);
     },
+    cancel: vi.fn(() => {}),
   };
   return { synth, spoken, Utterance: FakeUtterance };
 }
@@ -643,6 +644,105 @@ describe("barks", () => {
     const h = makeHarness({ speechSynthesis: undefined, SpeechSynthesisUtterance: undefined });
     expect(() => h.audio.bark("WHEE!")).not.toThrow();
     expect(h.audio.events).toContain("WHEE!");
+    h.audio.dispose();
+  });
+
+  it("muting cancels queued speech exactly once (#32)", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.bark("WHEE!");
+    expect(h.speech.spoken).toHaveLength(1);
+    h.audio.setMuted(true);
+    expect(h.speech.synth.cancel).toHaveBeenCalledTimes(1);
+    expect(h.audio.getState().muted).toBe(true);
+    expect(h.audio.getState().masterGain).toBe(0);
+    h.audio.dispose();
+  });
+
+  it("toggleMute to mute cancels once; unmuting does not cancel again", () => {
+    const h = makeHarness();
+    h.audio.bark("WHEE!");
+    expect(h.audio.toggleMute()).toBe(true);
+    expect(h.speech.synth.cancel).toHaveBeenCalledTimes(1);
+    expect(h.audio.toggleMute()).toBe(false);
+    expect(h.speech.synth.cancel).toHaveBeenCalledTimes(1);
+    h.audio.dispose();
+  });
+
+  it("setVolume(0) while unmuted cancels queued speech exactly once", () => {
+    const h = makeHarness();
+    h.audio.bark("WHEE!");
+    h.audio.setVolume(0);
+    expect(h.speech.synth.cancel).toHaveBeenCalledTimes(1);
+    expect(h.audio.getState().volume).toBe(0);
+    expect(h.audio.getState().masterGain).toBe(0);
+    h.audio.dispose();
+  });
+
+  it("no spurious cancel when staying audible or already unmuted", () => {
+    const h = makeHarness();
+    h.audio.bark("WHEE!");
+    h.audio.setVolume(0.5);
+    h.audio.setMuted(false);
+    expect(h.audio.getState().masterGain).toBe(0.5);
+    expect(h.speech.synth.cancel).not.toHaveBeenCalled();
+    h.audio.dispose();
+  });
+
+  it("cancel fires only on the audible->silent transition (#32)", () => {
+    const h = makeHarness();
+    h.audio.bark("WHEE!");
+    h.audio.setMuted(true);
+    expect(h.speech.synth.cancel).toHaveBeenCalledTimes(1);
+    h.speech.synth.cancel.mockClear();
+    h.audio.setMuted(true);
+    h.audio.setVolume(0);
+    // A bark while silent neither speaks nor needs cancelling: bark()'s
+    // gain gate means nothing new can queue while gain is 0.
+    h.nowRef.value += 1001;
+    h.audio.bark("AGAIN!");
+    expect(h.speech.spoken).toHaveLength(1);
+    expect(h.speech.synth.cancel).not.toHaveBeenCalled();
+    h.audio.dispose();
+  });
+
+  it("missing or throwing cancel is a silent no-op; mute/volume still apply", () => {
+    const noCancel = makeHarness({
+      speechSynthesis: { speak: () => {} },
+    });
+    expect(() => noCancel.audio.setMuted(true)).not.toThrow();
+    expect(noCancel.audio.getState().muted).toBe(true);
+    noCancel.audio.dispose();
+
+    const throwing = makeHarness({
+      speechSynthesis: {
+        speak: () => {},
+        cancel: () => {
+          throw new Error("cancel broken");
+        },
+      },
+    });
+    expect(() => throwing.audio.setMuted(true)).not.toThrow();
+    expect(throwing.audio.getState().muted).toBe(true);
+    expect(throwing.audio.getState().masterGain).toBe(0);
+    // Unmute first so the volume-0 path is again an audible->silent transition.
+    throwing.audio.setMuted(false);
+    expect(() => throwing.audio.setVolume(0)).not.toThrow();
+    expect(throwing.audio.getState().volume).toBe(0);
+    throwing.audio.dispose();
+  });
+
+  it("cancel resolves speechSynthesis at call time (replaced global is honored)", () => {
+    const h = makeHarness({ speechSynthesis: undefined });
+    const cancel = vi.fn(() => {});
+    const globals = globalThis as { speechSynthesis?: unknown };
+    globals.speechSynthesis = { speak: () => {}, cancel };
+    try {
+      h.audio.setMuted(true);
+      expect(cancel).toHaveBeenCalledTimes(1);
+    } finally {
+      delete globals.speechSynthesis;
+    }
     h.audio.dispose();
   });
 });
