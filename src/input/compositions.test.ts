@@ -6,8 +6,8 @@ import {
   type BodyState,
 } from "../physics/body";
 import { createWorldState } from "../physics/world";
-import { stepCoopWorld } from "../sim/coopStep";
 import { ROOM_DEFS, worldDefForRoom } from "../rooms/roomDefs";
+import { stepCoopWorld } from "../sim/coopStep";
 import {
   createKeyboardState,
   keyDownState,

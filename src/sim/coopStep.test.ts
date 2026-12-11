@@ -6,7 +6,11 @@ import {
   type BodyState,
   type RoleInput,
 } from "../physics/body";
-import { createWorldState, type WorldEvent, type WorldState } from "../physics/world";
+import {
+  createWorldState,
+  type WorldEvent,
+  type WorldState,
+} from "../physics/world";
 import { ROOM_DEFS, worldDefForRoom } from "../rooms/roomDefs";
 import type {
   RoleAssignments,
@@ -163,8 +167,16 @@ describe("routeDeathToBotPartners", () => {
 describe("stepCoopWorld", () => {
   it("samples both sources from the identical shared observation and steps the body", () => {
     const { world, body } = roomSetup(room1);
-    const steerInput: RoleInput = { axis: 1, jumpHeld: false, jumpPressed: false };
-    const hopInput: RoleInput = { axis: 0, jumpHeld: true, jumpPressed: true };
+    const steerInput: RoleInput = {
+      axis: 1,
+      jumpHeld: false,
+      jumpPressed: false,
+    };
+    const hopInput: RoleInput = {
+      axis: 0,
+      jumpHeld: true,
+      jumpPressed: true,
+    };
     const steerSource = fakeSource("steer", "bot", steerInput);
     const hopSource = fakeSource("hop", "bot", hopInput);
 
@@ -199,8 +211,16 @@ describe("stepCoopWorld", () => {
   });
 
   it("mirrors the STEER axis when mirrorSteerAxis is set, and passes through otherwise", () => {
-    const steerInput: RoleInput = { axis: 1, jumpHeld: false, jumpPressed: false };
-    const hopInput: RoleInput = { axis: 0, jumpHeld: false, jumpPressed: false };
+    const steerInput: RoleInput = {
+      axis: 1,
+      jumpHeld: false,
+      jumpPressed: false,
+    };
+    const hopInput: RoleInput = {
+      axis: 0,
+      jumpHeld: false,
+      jumpPressed: false,
+    };
 
     const mirroredSetup = roomSetup(room1);
     const mirrored = stepCoopWorld({
