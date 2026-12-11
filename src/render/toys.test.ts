@@ -8,7 +8,7 @@ import {
   resetVersusCrumblesOnDeath,
   syncVersusCrumbles,
 } from "../versus/versus";
-import { CARNIVAL_COLORS } from "./carnival";
+import { ACCENT_COLORS, CARNIVAL_COLORS } from "./carnival";
 import { createToysVisual, updateToysVisual } from "./toys";
 
 const DT = TUNING.SIM_DT;
@@ -87,6 +87,33 @@ describe("toys visual", () => {
     expect(toys.confetti.activeCount()).toBe(26);
     updateToysVisual(toys, world, DT);
     expect(toys.confetti.activeCount()).toBeGreaterThan(0);
+  });
+
+  it("colors active confetti from the shared accent cycle", () => {
+    const world = createWorldState(createRoom1WorldDef());
+    const toys = createToysVisual(world);
+    toys.handleEvent({
+      type: "cannon",
+      cannonId: "cannon-right",
+      x: 5.95,
+      y: 0.55,
+      angle: Math.PI * 0.72,
+      volley: 1,
+      count: 26,
+    });
+    updateToysVisual(toys, world, DT);
+    expect(toys.confetti.activeCount()).toBeGreaterThan(0);
+    if (!toys.confettiMesh.instanceColor) throw new Error("instanceColor missing");
+    const array = toys.confettiMesh.instanceColor.array as unknown as Float32Array;
+    for (const [index, particle] of toys.confetti.particles.entries()) {
+      if (!particle.active) continue;
+      const expected = new THREE.Color(
+        ACCENT_COLORS[particle.colorIndex % ACCENT_COLORS.length],
+      );
+      expect(array[index * 3]).toBeCloseTo(expected.r, 5);
+      expect(array[index * 3 + 1]).toBeCloseTo(expected.g, 5);
+      expect(array[index * 3 + 2]).toBeCloseTo(expected.b, 5);
+    }
   });
 
   it("stops rewriting confetti instances once the pool drains (#18)", () => {

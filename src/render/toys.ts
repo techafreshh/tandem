@@ -5,7 +5,7 @@ import {
   type ConfettiPool,
   type PlatformDef,
 } from "../rooms/hazards";
-import { CARNIVAL_COLORS } from "./carnival";
+import { ACCENT_COLORS, CARNIVAL_COLORS } from "./carnival";
 import { mergeGroupByMaterial } from "./merge";
 
 /**
@@ -28,14 +28,6 @@ export interface ToysVisual {
   starGroups: Map<string, THREE.Group>;
   handleEvent: (event: WorldEvent) => void;
 }
-
-const CONFETTI_COLORS = [
-  CARNIVAL_COLORS.pink,
-  CARNIVAL_COLORS.lime,
-  CARNIVAL_COLORS.sky,
-  CARNIVAL_COLORS.yellow,
-  CARNIVAL_COLORS.purple,
-];
 
 function rectCenter(rect: { minX: number; maxX: number; minY: number; maxY: number }) {
   return { x: (rect.minX + rect.maxX) / 2, y: (rect.minY + rect.maxY) / 2 };
@@ -403,12 +395,12 @@ export function updateToysVisual(
       dummy.position.set(particle.x, particle.y, 2);
       dummy.rotation.set(0, 0, particle.rotation);
       dummy.scale.set(scale, scale, scale);
-      tmpColor.setHex(CONFETTI_COLORS[particle.colorIndex % CONFETTI_COLORS.length]);
+      tmpColor.setHex(ACCENT_COLORS[particle.colorIndex % ACCENT_COLORS.length]);
     } else {
       dummy.position.set(0, -100, 2);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(0.001, 0.001, 0.001);
-      tmpColor.setHex(CONFETTI_COLORS[index % CONFETTI_COLORS.length]);
+      tmpColor.setHex(ACCENT_COLORS[index % ACCENT_COLORS.length]);
     }
     dummy.updateMatrix();
     visual.confettiMesh.setMatrixAt(index, dummy.matrix);
