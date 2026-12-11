@@ -20,25 +20,38 @@ export interface ResultsCard {
   hide: () => void;
 }
 
-function requiredElement(id: string): HTMLElement {
-  const element = document.getElementById(id);
+function requiredElement(doc: Document, id: string): HTMLElement {
+  const element = doc.getElementById(id);
   if (!element) throw new Error(`results element missing: #${id}`);
   return element;
 }
 
 /** Wires the results card; numbers reuse the HUD helpers so they match. */
-export function mountResults(callbacks: {
-  onPlayAgain: () => void;
-  onMap?: () => void;
-}): ResultsCard {
-  const panel = requiredElement("results-card");
-  const titleElement = requiredElement("results-title");
-  const rankElement = requiredElement("results-rank");
-  const timeElement = requiredElement("results-time");
-  const deathsElement = requiredElement("results-deaths");
-  const starsElement = requiredElement("results-stars");
-  const playAgainButton = requiredElement("results-restart");
-  const mapButton = requiredElement("results-map");
+export function mountResults(
+  callbacks: {
+    onPlayAgain: () => void;
+    onMap?: () => void;
+  },
+  doc: Document = document,
+): ResultsCard {
+  const panel = requiredElement(doc, "results-card");
+  const titleElement = requiredElement(doc, "results-title");
+  const rankElement = requiredElement(doc, "results-rank");
+  const timeElement = requiredElement(doc, "results-time");
+  const deathsElement = requiredElement(doc, "results-deaths");
+  const starsElement = requiredElement(doc, "results-stars");
+  const playAgainButton = requiredElement(doc, "results-restart");
+  const mapButton = requiredElement(doc, "results-map");
+
+  // Keep hidden === empty so text-presence alone is a result signal (#29).
+  const clearFields = (): void => {
+    titleElement.textContent = "";
+    rankElement.textContent = "";
+    timeElement.textContent = "";
+    deathsElement.textContent = "";
+    starsElement.textContent = "";
+  };
+  clearFields();
 
   playAgainButton.addEventListener("click", callbacks.onPlayAgain);
   if (callbacks.onMap) {
@@ -48,9 +61,8 @@ export function mountResults(callbacks: {
 
   return {
     show({ timeSeconds, deaths, stars, roomNumber }: ResultsSnapshot) {
-      if (roomNumber !== undefined) {
-        titleElement.textContent = `ROOM ${roomNumber} CLEAR`;
-      }
+      titleElement.textContent =
+        roomNumber !== undefined ? `ROOM ${roomNumber} CLEAR` : "";
       rankElement.textContent = rankForRun(deaths);
       timeElement.textContent = timeText(timeSeconds);
       deathsElement.textContent = deathsText(deaths);
@@ -59,9 +71,10 @@ export function mountResults(callbacks: {
       playAgainButton.focus();
     },
     hide() {
+      clearFields();
       panel.setAttribute("hidden", "");
-      if (panel.contains(document.activeElement)) {
-        (document.activeElement as HTMLElement).blur();
+      if (panel.contains(doc.activeElement)) {
+        (doc.activeElement as HTMLElement).blur();
       }
     },
   };
