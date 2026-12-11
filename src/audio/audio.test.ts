@@ -6,6 +6,7 @@ import {
   mountAudioControls,
   MUSIC_MELODY,
   type AudioDeps,
+  type AudioSnapshot,
 } from "./audio";
 import type { WorldEvent } from "../physics/world";
 
@@ -242,6 +243,25 @@ describe("lazy, idempotent unlock", () => {
     expect(unlocked.unlockPending).toBe(false);
     expect(unlocked.musicPlaying).toBe(true);
     h.audio.dispose();
+  });
+
+  it("clears unlockPending on dispose while awaiting a gesture", () => {
+    let activated = false;
+    const h = makeHarness({ hasUserActivation: () => activated });
+    const seen: AudioSnapshot[] = [];
+    h.audio.subscribe((snapshot) => seen.push(snapshot));
+    h.audio.unlock();
+    expect(h.audio.getState().unlockPending).toBe(true);
+    expect(h.audio.getState().unlocked).toBe(false);
+    expect(h.ctxClass.instances).toHaveLength(0);
+    h.audio.dispose();
+    expect(h.audio.getState().unlockPending).toBe(false);
+    expect(seen.at(-1)?.unlockPending).toBe(false);
+    activated = true;
+    h.audio.unlock();
+    expect(h.ctxClass.instances).toHaveLength(0);
+    expect(h.audio.getState().unlocked).toBe(false);
+    expect(h.audio.getState().unlockPending).toBe(false);
   });
 
   it("does not resume a suspended context without a gesture (#18)", () => {
