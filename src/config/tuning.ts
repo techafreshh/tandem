@@ -33,6 +33,32 @@ export const TUNING = {
   CANNON_PERIOD: 2.4,
   // Role-swap banner stays readable well past the 0.8 s minimum.
   SWAP_BANNER_TIME: 1.2,
+  // Bot partner (#12): fills whichever role a human left unclaimed. The
+  // reaction delay must stay inside the 0.12-0.25 s acceptance band, so
+  // the sampled range is clamped tighter ([0.15, 0.21]) to leave margin
+  // for an external probe's trigger-point definition.
+  BOT_LOOKAHEAD_TILES: 1.75,
+  BOT_REACTION_MIN_SECONDS: 0.15,
+  BOT_REACTION_MAX_SECONDS: 0.21,
+  BOT_JUMP_HOLD_MIN_SECONDS: 0.3,
+  BOT_JUMP_HOLD_MAX_SECONDS: 0.45,
+  BOT_WOBBLE_AMPLITUDE_TILES: 0.55,
+  BOT_WOBBLE_PERIOD_SECONDS: 1.7,
+  BOT_WOBBLE_DEADZONE_TILES: 0.18,
+  BOT_HESITATION_PERIOD_SECONDS: 2.9,
+  BOT_HESITATION_SECONDS: 0.22,
+  BOT_WAYPOINT_REACH_TILES: 0.45,
+  BOT_LEDGE_SLOW_TILES: 1.1,
+  BOT_LEDGE_WALK_SECONDS: 0.55,
+  BOT_LEDGE_PAUSE_SECONDS: 0.35,
+  BOT_FOOT_SUPPORT_TOLERANCE_TILES: 0.4,
+  BOT_BLOCKED_STEP_TILES: 0.65,
+  BOT_BLOCKED_HEIGHT_TILES: 0.45,
+  BOT_WAYPOINT_JUMP_HEIGHT_TILES: 0.55,
+  BOT_WAYPOINT_JUMP_MIN_TILES: 0.3,
+  BOT_WAYPOINT_JUMP_MAX_TILES: 2.4,
+  BOT_HIGH_TARGET_TILES: 1.2,
+  BOT_SPRING_CANCEL_VY: 1.2,
 } as const;
 
 /** Room 1: flat ground with one gap (x 0.5..2.5). */

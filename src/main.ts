@@ -3,12 +3,12 @@ import {
   mountAudioControls,
   type AudioSnapshot,
 } from "./audio/audio";
+import { createBotObservation, createBotPartner } from "./bot/botPartner";
 import { TUNING } from "./config/tuning";
 import {
   attachKeyboard,
   clearKeyboardState,
   createKeyboardState,
-  steerAxis,
 } from "./input/keyboard";
 import {
   claimRoleWithBaseline,
@@ -70,6 +70,12 @@ declare global {
         confettiActive: number;
         steerSource: string;
         hopSource: string;
+        axis: number;
+        inputAxis: number;
+        steerAxis: number;
+        jumpHeld: boolean;
+        jumpPressed: boolean;
+        botWaypointIndex: number;
         steerPlayer: number | null;
         hopPlayer: number | null;
         steerOwner: string;
@@ -208,6 +214,18 @@ audio.subscribe((snapshot) => {
 window.__tandemAudioEvents = audio.events;
 mountAudioControls(audio);
 
+// Long-lived bot partners (issue #12): one per role for the whole
+// session; claims and swaps only rewire which source is active.
+const steerBotPartner = createBotPartner("steer", {
+  onBark: (text) => audio.bark(text),
+});
+const hopBotPartner = createBotPartner("hop", {
+  onBark: (text) => audio.bark(text),
+});
+const IDLE_INPUT: RoleInput = { axis: 0, jumpHeld: false, jumpPressed: false };
+let lastSteerInput: RoleInput = { ...IDLE_INPUT };
+let lastHopInput: RoleInput = { ...IDLE_INPUT };
+
 const campaignMap = mountMap({
   onStartRoom: (roomIndex) => startRoom(roomIndex),
   onOpenMap: () => openMap(),
@@ -257,6 +275,8 @@ function loadRoomWorld(roomIndex: number): void {
   scene.remove(doorGroup);
   toys = createToysVisual(world);
   scene.add(toys.group);
+  steerBotPartner.reset();
+  hopBotPartner.reset();
   doorGroup = createDoorVisual(world.def.door);
   scene.add(doorGroup);
 }
@@ -270,6 +290,10 @@ function startRoom(roomIndex: number): void {
 }
 
 function resetRun(): void {
+  steerBotPartner.reset();
+  hopBotPartner.reset();
+  lastSteerInput = { ...IDLE_INPUT };
+  lastHopInput = { ...IDLE_INPUT };
   resetWorldState(world, state);
   const restored = cloneRoleAssignments(baselineAssignments);
   assignments.steer = restored.steer;
@@ -301,12 +325,23 @@ let steerSource: RoleSource = createRoleSource(
   "steer",
   assignments.steer,
   keyboard,
+  steerBotPartner,
 );
-let hopSource: RoleSource = createRoleSource("hop", assignments.hop, keyboard);
+let hopSource: RoleSource = createRoleSource(
+  "hop",
+  assignments.hop,
+  keyboard,
+  hopBotPartner,
+);
 
 function rebuildRoleSources(): void {
-  steerSource = createRoleSource("steer", assignments.steer, keyboard);
-  hopSource = createRoleSource("hop", assignments.hop, keyboard);
+  steerSource = createRoleSource(
+    "steer",
+    assignments.steer,
+    keyboard,
+    steerBotPartner,
+  );
+  hopSource = createRoleSource("hop", assignments.hop, keyboard, hopBotPartner);
 }
 
 attachKeyboard(window, keyboard, {
@@ -380,6 +415,17 @@ window.__tandem = {
     tick: state.stepCount,
     steerSource: assignments.steer.kind,
     hopSource: assignments.hop.kind,
+    axis: lastSteerInput.axis,
+    inputAxis: lastSteerInput.axis,
+    steerAxis: lastSteerInput.axis,
+    jumpHeld: lastHopInput.jumpHeld,
+    jumpPressed: lastHopInput.jumpPressed,
+    botWaypointIndex:
+      assignments.steer.kind === "bot"
+        ? steerBotPartner.waypointIndex
+        : assignments.hop.kind === "bot"
+          ? hopBotPartner.waypointIndex
+          : 0,
     steerPlayer: assignments.steer.kind === "human" ? assignments.steer.player : null,
     hopPlayer: assignments.hop.kind === "human" ? assignments.hop.player : null,
     steerOwner: sourceOwnerLabel(assignments.steer),
@@ -458,34 +504,46 @@ function animate(now: number): void {
   lastTime = now;
 
   const inRoom = mode === "room";
-  let frameInput: RoleInput | null = null;
   if (inRoom) {
     accumulator += frameSeconds;
 
-    // Sample both role sources once per stepping frame; the first step
-    // consumes the HOP jump edge, later steps reuse axis/held unchanged.
-    // Sampling lazily inside the loop preserves the previous behaviour of
-    // not consuming a queued jump edge on frames that run no step.
+    // Sample both role sources once per sim step (issue #12): the bot's
+    // reaction delay and wobble phase tick at the fixed SIM_DT, not at
+    // RAF rate, and a role swap resamples from the new owners on the
+    // very next step. Human/script sampling is unchanged in behaviour
+    // (keyboard polled per step; the HOP edge is consumed exactly once,
+    // by the first step that samples it; lazy sampling inside the loop
+    // still avoids consuming a queued edge on frames with no step).
     while (accumulator >= TUNING.SIM_DT) {
-      let input: RoleInput;
-      if (frameInput === null) {
-        frameInput = combineRoleInputs(steerSource.sample(), hopSource.sample());
-        input = frameInput;
-      } else {
-        input = { ...frameInput, jumpPressed: false };
-      }
+      const observation = createBotObservation(
+        world,
+        state,
+        currentRoom().botWaypoints,
+        TUNING.SIM_DT,
+      );
+      const steerInput = steerSource.sample(observation);
+      const hopInput = hopSource.sample(observation);
+      lastSteerInput = steerInput;
+      lastHopInput = hopInput;
+      const input = combineRoleInputs(steerInput, hopInput);
       const events = stepWorld(world, state, input, TUNING.SIM_DT);
       for (const event of events) {
         toys.handleEvent(event);
         audio.handleWorldEvent(event);
+        if (event.type === "death") {
+          // One bark per death, from an active bot partner.
+          if (assignments.steer.kind === "bot") {
+            steerBotPartner.handleWorldEvent(event);
+          } else if (assignments.hop.kind === "bot") {
+            hopBotPartner.handleWorldEvent(event);
+          }
+        }
         if (event.type === "star") starsCollected = event.stars;
         if (event.type === "swap") {
           swapRoleAssignments(assignments);
           rebuildRoleSources();
           lobby.update(assignments);
           hud.showSwapBanner();
-          // Resample from the new owners on the next step of this frame.
-          frameInput = null;
         }
       }
       accumulator -= TUNING.SIM_DT;
@@ -495,13 +553,7 @@ function animate(now: number): void {
     elapsed += frameSeconds;
   }
 
-  const displayAxis = !inRoom
-    ? 0
-    : frameInput !== null
-      ? frameInput.axis
-      : assignments.steer.kind === "human"
-        ? steerAxis(keyboard)
-        : 0;
+  const displayAxis = inRoom ? lastSteerInput.axis : 0;
 
   updateBlobVisual(blob, state, displayAxis, inRoom ? frameSeconds : 0);
   updateToysVisual(toys, world, inRoom ? frameSeconds : 0);
