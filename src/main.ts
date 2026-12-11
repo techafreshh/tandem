@@ -78,6 +78,8 @@ import {
   recordRoundWin,
   recordStar,
   replayRound,
+  resetVersusCrumblesOnDeath,
+  syncVersusCrumbles,
   syncVersusStars,
   type BubbleWrapEvent,
   type VersusEvent,
@@ -172,6 +174,8 @@ declare global {
         swapTriggers: number[];
         starList: WorldSnapshot["stars"];
         collectibles: WorldSnapshot["stars"];
+        world: WorldSnapshot;
+        p2World: WorldSnapshot;
         runTime: number;
         stars: number;
         audioMuted: boolean;
@@ -293,6 +297,7 @@ declare global {
       getVersusState: () => VersusStateSnapshot;
       resetRun: () => void;
       getWorld: () => WorldSnapshot;
+      getP2World: () => WorldSnapshot;
       getPlatforms: () => WorldSnapshot["platforms"];
       getSpikes: () => WorldSnapshot["spikes"];
       getSprings: () => WorldSnapshot["springs"];
@@ -596,7 +601,15 @@ function stepVersusTick(dt: number): void {
       }
     }
   }
+  // A death in either world restores crumbles in both (#62) before
+  // the final sync, so the other world cannot re-impose its falling
+  // copy on the respawned player's world.
+  resetVersusCrumblesOnDeath(world, p2World, [...events1, ...events2]);
   syncVersusStars(world, p2World);
+  // Crumbles sync once per tick, only here after both steps (unlike
+  // stars): a mid-tick sync would let P2's step advance the copied
+  // falling rect a second time in the same tick.
+  syncVersusCrumbles(world, p2World);
   starsCollected = world.counters.starPickups;
 
   const wrap = bubbleWrapFor(state, p2State);
@@ -832,6 +845,39 @@ function teleportPlayerBody(
   teleportBodyFor(isP2 ? p2State : state, x, y);
 }
 
+/**
+ * P1-world snapshot for the debug surface. In versus, checkpoint
+ * `active` flags mirror the rendered flag union (#62): a flag lit
+ * by either racer reads active here too. This is observability
+ * only — simulation and respawn points stay per-world (see
+ * `p2World`), so the furthest checkpoint either body crossed is
+ * reported as the active one without moving P1's respawn.
+ */
+function renderedWorldSnapshot(): WorldSnapshot {
+  const snapshot = worldSnapshot(world);
+  if (!inVersus) return snapshot;
+  const twin = worldSnapshot(p2World);
+  const twinActiveById = new Map(
+    twin.checkpoints.map((checkpoint) => [checkpoint.id, checkpoint.active]),
+  );
+  snapshot.checkpoints = snapshot.checkpoints.map((checkpoint) => ({
+    ...checkpoint,
+    active: checkpoint.active || twinActiveById.get(checkpoint.id) === true,
+  }));
+  if (twin.activeCheckpointIndex > snapshot.activeCheckpointIndex) {
+    const furthest = snapshot.checkpoints.find(
+      (checkpoint) => checkpoint.index === twin.activeCheckpointIndex,
+    );
+    if (furthest) {
+      snapshot.activeCheckpointIndex = furthest.index;
+      snapshot.activeCheckpointId = furthest.id;
+      snapshot.checkpointX = furthest.x;
+      snapshot.checkpointY = furthest.y;
+    }
+  }
+  return snapshot;
+}
+
 function bodySnapshot(
   body: BodyState,
   player: VersusPlayer,
@@ -881,7 +927,7 @@ function versusSnapshot(): VersusStateSnapshot {
 
 window.__tandem = {
   getState: () => {
-    const snapshot = worldSnapshot(world);
+    const snapshot = renderedWorldSnapshot();
     const audioState = audio.getState();
     const save = saveStore.get();
     const composition = compositionFor(assignments);
@@ -890,6 +936,7 @@ window.__tandem = {
     ...state,
     ...snapshot,
     world: snapshot,
+    p2World: worldSnapshot(p2World),
     ...renderFields(),
     simSteps: state.stepCount,
     simStep: state.stepCount,
@@ -1053,11 +1100,12 @@ window.__tandem = {
   resetRun: () => resetRun(),
   openMap: () => openMap(),
   startRoom: (roomIndex: number) => startRoom(roomIndex),
-  getWorld: () => worldSnapshot(world),
+  getWorld: () => renderedWorldSnapshot(),
+  getP2World: () => worldSnapshot(p2World),
   getPlatforms: () => worldSnapshot(world).platforms,
   getSpikes: () => worldSnapshot(world).spikes,
   getSprings: () => worldSnapshot(world).springs,
-  getCheckpoints: () => worldSnapshot(world).checkpoints,
+  getCheckpoints: () => renderedWorldSnapshot().checkpoints,
   getCannons: () => worldSnapshot(world).cannons,
   getStars: () => worldSnapshot(world).stars,
   getSave: () => saveStore.get(),
@@ -1162,7 +1210,12 @@ function animate(now: number): void {
       window.innerHeight,
     );
   }
-  updateToysVisual(toys, world, inRoom ? frameSeconds : 0);
+  updateToysVisual(
+    toys,
+    world,
+    inRoom ? frameSeconds : 0,
+    inVersus ? p2World : undefined,
+  );
   updateCarnivalBackground(carnival, inVersus ? leaderCam.x : state.x, elapsed);
 
   if (inRoom && !inVersus && state.clear) {

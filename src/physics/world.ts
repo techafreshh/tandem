@@ -195,7 +195,7 @@ export function createWorldState(def: WorldDef = createRoom1WorldDef()): WorldSt
   };
 }
 
-function resetCrumbles(world: WorldState): void {
+export function resetCrumbles(world: WorldState): void {
   for (const platform of world.platforms) {
     if (platform.kind !== "crumbling") continue;
     platform.rect = { ...platform.baseRect };

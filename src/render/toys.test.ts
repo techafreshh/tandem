@@ -4,6 +4,11 @@ import { TUNING } from "../config/tuning";
 import { createBodyState } from "../physics/body";
 import { createWorldState, stepWorld } from "../physics/world";
 import { createRoom1WorldDef } from "../rooms/hazards";
+import {
+  resetVersusCrumblesOnDeath,
+  syncVersusCrumbles,
+} from "../versus/versus";
+import { CARNIVAL_COLORS } from "./carnival";
 import { createToysVisual, updateToysVisual } from "./toys";
 
 const DT = TUNING.SIM_DT;
@@ -114,6 +119,54 @@ describe("toys visual", () => {
     expect(toys.starGroups.get("r1-star-ground")?.visible).toBe(false);
     expect(toys.starGroups.get("r1-star-gap")?.visible).toBe(true);
     expect(toys.starGroups.get("r1-star-elevated")?.visible).toBe(true);
+  });
+
+  it("lights the checkpoint flag from the twin world only (#62)", () => {
+    const world = createWorldState(createRoom1WorldDef());
+    const twinWorld = createWorldState(createRoom1WorldDef());
+    const twinBody = createBodyState();
+    const toys = createToysVisual(world);
+    const flag = toys.checkpointFlags.get("checkpoint-right");
+    if (!flag) throw new Error("flag missing");
+
+    twinBody.x = 5.35;
+    twinBody.y = TUNING.BODY_HALF_H;
+    stepWorld(twinWorld, twinBody, idle, DT);
+    expect(twinWorld.activeCheckpointId).toBe("checkpoint-right");
+    expect(world.activeCheckpointId).toBeNull();
+
+    // Without the twin, P1's world has not crossed it: flag stays grey.
+    updateToysVisual(toys, world, DT);
+    expect(flag.material.color.getHex()).toBe(0xb0bec5);
+
+    // Render-time union lights it, while respawn state stays per-body.
+    updateToysVisual(toys, world, DT, twinWorld);
+    expect(flag.material.color.getHex()).toBe(CARNIVAL_COLORS.lime);
+    expect(world.activeCheckpointId).toBeNull();
+  });
+
+  it("drops the crumble mesh when only P2 stood on it (#62)", () => {
+    const world = createWorldState(createRoom1WorldDef());
+    const p2World = createWorldState(createRoom1WorldDef());
+    const body = createBodyState();
+    const p2Body = createBodyState();
+    const toys = createToysVisual(world);
+    const crumbleGroup = toys.platformGroups.get("crumble-bridge");
+    if (!crumbleGroup) throw new Error("crumble group missing");
+    const startY = crumbleGroup.position.y;
+
+    p2Body.x = 1.25;
+    p2Body.y = TUNING.BODY_HALF_H;
+    p2Body.grounded = true;
+    p2Body.groundPlatformId = "crumble-bridge";
+    for (let i = 0; i < 45; i++) {
+      const events1 = stepWorld(world, body, idle, DT);
+      const events2 = stepWorld(p2World, p2Body, idle, DT);
+      resetVersusCrumblesOnDeath(world, p2World, [...events1, ...events2]);
+      syncVersusCrumbles(world, p2World);
+    }
+    updateToysVisual(toys, world, DT);
+    expect(crumbleGroup.position.y).toBeLessThan(startY);
   });
 
   it("drops the crumble mesh with the falling platform", () => {
