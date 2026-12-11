@@ -199,6 +199,9 @@ declare global {
         audioUnlocked: boolean;
         unlocked: boolean;
         audioEvents: string[];
+        audioSource: AudioSnapshot["audioSource"];
+        synthOnly: boolean;
+        bundledAudioAssets: string[];
         audio: AudioSnapshot;
         save: SaveV1;
         savedStars: number[];
@@ -1065,6 +1068,9 @@ window.__tandem = {
     // Copy: a snapshot handed to a probe must not alias (or be able to
     // forge) the live internal log.
     audioEvents: [...audio.events],
+    audioSource: audioState.audioSource,
+    synthOnly: audioState.synthOnly,
+    bundledAudioAssets: [...audioState.bundledAudioAssets],
     audio: audioState,
     save,
     savedStars: save.stars,
