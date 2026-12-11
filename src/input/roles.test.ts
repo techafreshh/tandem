@@ -8,6 +8,7 @@ import {
   cloneRoleAssignments,
   compositionFor,
   combineRoleInputs,
+  consumeJumpPressed,
   createRoleAssignments,
   createRoleSource,
   createScriptPlayback,
@@ -542,5 +543,52 @@ describe("combineRoleInputs", () => {
       { axis: 1, jumpHeld: true, jumpPressed: true },
     );
     expect(combined).toEqual({ axis: -1, jumpHeld: true, jumpPressed: true });
+  });
+});
+
+describe("consumeJumpPressed", () => {
+  it("reports an edge exactly once across repeated polls between steps", () => {
+    let stored: RoleInput = { axis: 1, jumpHeld: true, jumpPressed: true };
+    const polls: boolean[] = [];
+    for (let i = 0; i < 4; i++) {
+      const taken = consumeJumpPressed(stored);
+      polls.push(taken.jumpPressed);
+      stored = taken.input;
+    }
+    expect(polls).toEqual([true, false, false, false]);
+    expect(stored).toEqual({ axis: 1, jumpHeld: true, jumpPressed: false });
+  });
+
+  it("does not mutate the sampled input", () => {
+    const sampled: RoleInput = { axis: -1, jumpHeld: true, jumpPressed: true };
+    const taken = consumeJumpPressed(sampled);
+    expect(taken.jumpPressed).toBe(true);
+    expect(sampled).toEqual({ axis: -1, jumpHeld: true, jumpPressed: true });
+    expect(taken.input).toEqual({
+      axis: -1,
+      jumpHeld: true,
+      jumpPressed: false,
+    });
+    expect(taken.input).not.toBe(sampled);
+  });
+
+  it("reports `false` for an idle input and a fresh edge after a cleared one", () => {
+    const idleInput: RoleInput = { axis: 0, jumpHeld: false, jumpPressed: false };
+    const idleTaken = consumeJumpPressed(idleInput);
+    expect(idleTaken.jumpPressed).toBe(false);
+    expect(idleTaken.input).toEqual(idleInput);
+
+    const cleared = consumeJumpPressed({
+      axis: 0,
+      jumpHeld: true,
+      jumpPressed: true,
+    }).input;
+    const fresh = consumeJumpPressed({ ...cleared, jumpPressed: true });
+    expect(fresh.jumpPressed).toBe(true);
+    expect(fresh.input).toEqual({
+      axis: 0,
+      jumpHeld: true,
+      jumpPressed: false,
+    });
   });
 });
