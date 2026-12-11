@@ -813,6 +813,9 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
   }
 
   function dispose(): void {
+    // Clear before stopMusic() notifies: that notification is the last
+    // snapshot subscribers receive before listeners are cleared.
+    unlockPending = false;
     stopMusic();
     disposed = true;
     try {
