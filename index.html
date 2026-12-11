@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tandem</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #fff3d6;
+      }
+      #game-canvas {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+      }
+      .overlay {
+        position: absolute;
+        pointer-events: none;
+        font-family: system-ui, sans-serif;
+        color: #26221c;
+        text-align: center;
+      }
+      #title {
+        top: 24px;
+        left: 0;
+        right: 0;
+        font-size: 48px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+      }
+      #press-to-play {
+        top: 96px;
+        left: 0;
+        right: 0;
+        font-size: 28px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+      #press-to-play.dismissed {
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+      #hint {
+        bottom: 16px;
+        left: 20px;
+        font-size: 16px;
+        font-weight: 600;
+        text-align: left;
+      }
+      #room-clear {
+        top: 50%;
+        left: 0;
+        right: 0;
+        transform: translateY(-50%);
+        font-size: 72px;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        color: #ff2e88;
+      }
+      #room-clear[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+    <div id="title" class="overlay">TANDEM</div>
+    <div id="press-to-play" class="overlay">PRESS TO PLAY</div>
+    <div id="hint" class="overlay">A/D STEER · SPACE JUMP</div>
+    <div id="room-clear" class="overlay" hidden>ROOM 1 CLEAR</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
