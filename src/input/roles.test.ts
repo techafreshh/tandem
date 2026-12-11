@@ -6,6 +6,7 @@ import {
   claimRole,
   claimRoleWithBaseline,
   cloneRoleAssignments,
+  compositionFor,
   combineRoleInputs,
   createRoleAssignments,
   createRoleSource,
@@ -139,6 +140,68 @@ describe("claimRoleWithBaseline (restart owners)", () => {
     expect(baseline.steer).toEqual({ kind: "human", player: 1 });
     expect(baseline.hop).toEqual({ kind: "human", player: 1 });
     expect(baseline.soloBoth).toBe(true);
+  });
+});
+
+describe("compositionFor (issue #13)", () => {
+  it("no claims is bot-both", () => {
+    expect(compositionFor(createRoleAssignments())).toBe("bot-both");
+  });
+
+  it("STEER only is solo+bot", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "steer");
+    expect(compositionFor(assignments)).toBe("solo+bot");
+  });
+
+  it("HOP only is solo+bot", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "hop");
+    expect(compositionFor(assignments)).toBe("solo+bot");
+  });
+
+  it("STEER then HOP is solo-both", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "steer");
+    claimRole(assignments, "hop");
+    expect(compositionFor(assignments)).toBe("solo-both");
+  });
+
+  it("HOP then STEER is 2p", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "hop");
+    claimRole(assignments, "steer");
+    expect(compositionFor(assignments)).toBe("2p");
+  });
+
+  it("post-swap solo-both stays solo-both and post-swap 2p stays 2p", () => {
+    const solo = createRoleAssignments();
+    claimRole(solo, "steer");
+    claimRole(solo, "hop");
+    swapRoleAssignments(solo);
+    expect(compositionFor(solo)).toBe("solo-both");
+
+    const twoP = createRoleAssignments();
+    claimRole(twoP, "hop");
+    claimRole(twoP, "steer");
+    swapRoleAssignments(twoP);
+    expect(compositionFor(twoP)).toBe("2p");
+  });
+
+  it("script sources count as non-human", () => {
+    const assignments = {
+      steer: { kind: "human" as const, player: 1 as const },
+      hop: { kind: "script" as const, frames: [] },
+      soloBoth: false,
+    };
+    expect(compositionFor(assignments)).toBe("solo+bot");
+    expect(
+      compositionFor({
+        steer: { kind: "script", frames: [] },
+        hop: { kind: "script", frames: [] },
+        soloBoth: false,
+      }),
+    ).toBe("bot-both");
   });
 });
 

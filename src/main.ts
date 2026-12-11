@@ -14,10 +14,12 @@ import {
   claimRoleWithBaseline,
   cloneRoleAssignments,
   combineRoleInputs,
+  compositionFor,
   createRoleAssignments,
   createRoleSource,
   sourceOwnerLabel,
   swapRoleAssignments,
+  type PartyComposition,
   type RoleSource,
 } from "./input/roles";
 import {
@@ -83,6 +85,8 @@ declare global {
         rolesSwapped: boolean;
         swapBannerVisible: boolean;
         soloBoth: boolean;
+        composition: PartyComposition;
+        partyComposition: PartyComposition;
         gameMode: GameMode;
         paused: boolean;
         mapOpen: boolean;
@@ -321,6 +325,18 @@ function resetRun(): void {
   });
 }
 
+/**
+ * Enter = PRESS TO PLAY (issue #13): dismiss the lobby prompt and start
+ * a fresh run. `resetRun` restores the claim baseline, so lobby claims
+ * (solo-both, 2P, solo+bot) survive the start; paused/map modes ignore
+ * Enter so focused buttons there keep their native activation.
+ */
+function startFromLobby(): void {
+  if (mode === "paused" || mode === "map") return;
+  lobby.dismissPressToPlay();
+  resetRun();
+}
+
 let steerSource: RoleSource = createRoleSource(
   "steer",
   assignments.steer,
@@ -345,6 +361,7 @@ function rebuildRoleSources(): void {
 }
 
 attachKeyboard(window, keyboard, {
+  onStart: startFromLobby,
   onPauseToggle: handlePauseToggle,
   onMuteToggle: () => {
     audio.unlock();
@@ -403,6 +420,7 @@ window.__tandem = {
     const snapshot = worldSnapshot(world);
     const audioState = audio.getState();
     const save = saveStore.get();
+    const composition = compositionFor(assignments);
     return {
     ...state,
     ...snapshot,
@@ -433,6 +451,8 @@ window.__tandem = {
     rolesSwapped: world.counters.swapEvents % 2 === 1,
     swapBannerVisible: hud.isSwapBannerVisible(),
     soloBoth: assignments.soloBoth,
+    composition,
+    partyComposition: composition,
     gameMode: mode,
     paused: mode === "paused",
     mapOpen: mode === "map",

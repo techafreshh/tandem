@@ -134,6 +134,25 @@ export function swapRoleAssignments(
   return assignments;
 }
 
+export type PartyComposition = "solo-both" | "2p" | "solo+bot" | "bot-both";
+
+/**
+ * Party composition derived from role owners (issue #13), never from the
+ * stored `soloBoth` flag: both roles human under one player is solo-both,
+ * human under two players is 2P, exactly one human role is solo+bot, and
+ * no human role (bot or script) is bot-both.
+ */
+export function compositionFor(
+  assignments: RoleAssignments,
+): PartyComposition {
+  const { steer, hop } = assignments;
+  if (steer.kind === "human" && hop.kind === "human") {
+    return steer.player === hop.player ? "solo-both" : "2p";
+  }
+  if (steer.kind === "human" || hop.kind === "human") return "solo+bot";
+  return "bot-both";
+}
+
 /** Short owner tag for HUD/state surfaces: `P1` / `P2` / `BOT` / `SCRIPT`. */
 export function sourceOwnerLabel(source: InputSource): string {
   if (source.kind === "human") return `P${source.player}`;
