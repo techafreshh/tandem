@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   deathsText,
   formatRunTime,
+  matchResultText,
   mountHud,
+  roundWinText,
   starsText,
   timeText,
+  versusScoreText,
 } from "./hud";
 
 describe("formatRunTime", () => {
@@ -67,15 +70,68 @@ function makeFakeDoc() {
     "hud-steer",
     "hud-hop",
     "swap-banner",
+    "hud-versus",
+    "versus-banner",
+    "versus-toggle",
   ];
   const elements = new Map<string, FakeElement>();
   for (const id of ids) elements.set(id, new FakeElement());
   elements.get("swap-banner")?.setAttribute("hidden", "");
+  elements.get("versus-banner")?.setAttribute("hidden", "");
+  elements.get("hud-versus")?.setAttribute("hidden", "");
   const doc = {
     getElementById: (id: string) => elements.get(id) ?? null,
   } as unknown as Document;
   return { doc, elements };
 }
+
+describe("versus HUD text (#15)", () => {
+  it("formats score, round-win, and match-result strings", () => {
+    expect(versusScoreText(1, 0, 2)).toBe("VERSUS · P1 1-0 P2 · ROUND 2");
+    expect(roundWinText(1, 2, 1, 0)).toBe("ROUND 2: P1 WINS 1-0");
+    const result = matchResultText(1, 3, 1);
+    expect(result).toBe("P1 WINS 3-1");
+    expect(result).toContain("P1 WINS");
+    expect(result).toContain("3-");
+    expect(matchResultText(2, 1, 3)).toBe("P2 WINS 1-3");
+  });
+
+  it("setVersusScore writes text and toggles visibility", () => {
+    const { doc, elements } = makeFakeDoc();
+    const hud = mountHud(doc);
+    const el = elements.get("hud-versus")!;
+    hud.setVersusScore(versusScoreText(2, 1, 3));
+    expect(el.textContent).toBe("VERSUS · P1 2-1 P2 · ROUND 3");
+    expect(el.hasAttribute("hidden")).toBe(false);
+    hud.setVersusScore("");
+    expect(el.hasAttribute("hidden")).toBe(true);
+  });
+
+  it("sticky banner survives, timed banner hides, toggle label flips", () => {
+    vi.useFakeTimers();
+    const { doc, elements } = makeFakeDoc();
+    const hud = mountHud(doc);
+    const banner = elements.get("versus-banner")!;
+    hud.showVersusBanner(matchResultText(1, 3, 1), true);
+    expect(banner.textContent).toBe("P1 WINS 3-1");
+    expect(hud.isVersusBannerVisible()).toBe(true);
+    vi.advanceTimersByTime(10000);
+    expect(hud.isVersusBannerVisible()).toBe(true);
+    expect(banner.hasAttribute("hidden")).toBe(false);
+    hud.hideVersusBanner();
+    expect(hud.isVersusBannerVisible()).toBe(false);
+    hud.showVersusBanner(roundWinText(2, 1, 0, 1));
+    vi.advanceTimersByTime(1999);
+    expect(hud.isVersusBannerVisible()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(hud.isVersusBannerVisible()).toBe(false);
+    const toggle = elements.get("versus-toggle")!;
+    hud.setVersusToggleLabel(true);
+    expect(toggle.textContent).toBe("EXIT VERSUS");
+    hud.setVersusToggleLabel(false);
+    expect(toggle.textContent).toBe("VERSUS RACE");
+  });
+});
 
 describe("mountHud role labels + swap banner", () => {
   afterEach(() => {

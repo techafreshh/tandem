@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { TUNING } from "../config/tuning";
-import { disposeGroup, fitCamera } from "./scene";
+import {
+  createLeaderCameraState,
+  disposeGroup,
+  fitCamera,
+  leaderCameraTargetX,
+  snapLeaderCamera,
+  updateLeaderCamera,
+} from "./scene";
 
 describe("disposeGroup", () => {
   it("disposes each shared geometry/material exactly once", () => {
@@ -17,6 +24,44 @@ describe("disposeGroup", () => {
   });
 });
 
+describe("leader camera (#15)", () => {
+  it("targets the midpoint biased halfway to the leader", () => {
+    // Midpoint of 0 and 4 is 2; biased halfway to leader 4 is 3.
+    expect(leaderCameraTargetX(0, 4)).toBeCloseTo(3);
+    expect(leaderCameraTargetX(4, 0)).toBeCloseTo(3);
+    expect(leaderCameraTargetX(-6, -6)).toBeCloseTo(-4);
+  });
+
+  it("clamps the view inside the room", () => {
+    const vw = TUNING.VERSUS_VIEW_WIDTH;
+    expect(leaderCameraTargetX(-8, -8, vw)).toBeCloseTo(-8 + vw / 2);
+    expect(leaderCameraTargetX(8, 8, vw)).toBeCloseTo(8 - vw / 2);
+    expect(leaderCameraTargetX(7, -7, vw)).toBeLessThanOrEqual(8 - vw / 2);
+  });
+
+  it("updateLeaderCamera smooths toward the target and reframes at 8 tiles", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    const state = createLeaderCameraState(-4);
+    const x = updateLeaderCamera(camera, state, { x: 6 }, { x: 6 }, 1 / 60, 1280, 720);
+    expect(x).toBeGreaterThan(-4);
+    expect(x).toBeLessThan(4);
+    expect(camera.position.x).toBeCloseTo(state.x);
+    expect(camera.right - camera.left).toBeCloseTo(TUNING.VERSUS_VIEW_WIDTH);
+    // Long step converges onto the clamped target.
+    updateLeaderCamera(camera, state, { x: 6 }, { x: 6 }, 5, 1280, 720);
+    expect(state.x).toBeCloseTo(4);
+  });
+
+  it("snapLeaderCamera jumps straight to the target", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    const state = createLeaderCameraState(-4);
+    snapLeaderCamera(camera, state, { x: -6 }, { x: -6 }, 800, 600);
+    expect(state.x).toBeCloseTo(-4);
+    expect(camera.position.x).toBeCloseTo(-4);
+    expect(camera.right - camera.left).toBeCloseTo(TUNING.VERSUS_VIEW_WIDTH);
+  });
+});
+
 describe("fitCamera", () => {
   it("frames the full 16-unit room at 1280x720", () => {
     const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
@@ -24,6 +69,12 @@ describe("fitCamera", () => {
     expect(camera.right - camera.left).toBeCloseTo(16);
     expect(camera.top - camera.bottom).toBeCloseTo(9);
     expect((camera.top + camera.bottom) / 2).toBeCloseTo(TUNING.VIEW_CENTER_Y);
+  });
+
+  it("frames a custom view width when given one", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    fitCamera(camera, 1280, 720, TUNING.VERSUS_VIEW_WIDTH);
+    expect(camera.right - camera.left).toBeCloseTo(TUNING.VERSUS_VIEW_WIDTH);
   });
 
   it("keeps width framed and follows aspect at 800x600", () => {

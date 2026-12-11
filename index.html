@@ -247,6 +247,58 @@
         outline: 3px solid #29b6f6;
         outline-offset: 2px;
       }
+      #versus-toggle {
+        top: 190px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 10px 16px;
+        font-family: system-ui, sans-serif;
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #26221c;
+        background: #fff8e7;
+        border: 3px solid #26221c;
+        border-radius: 8px;
+        cursor: pointer;
+        pointer-events: auto;
+        z-index: 5;
+      }
+      #versus-toggle:focus-visible {
+        outline: 3px solid #29b6f6;
+        outline-offset: 2px;
+      }
+      #hud-versus {
+        top: 118px;
+        left: 0;
+        right: 0;
+        font-size: 24px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #0288d1;
+        text-shadow: 2px 2px 0 #fff8e7;
+        z-index: 7;
+      }
+      #hud-versus[hidden] {
+        display: none;
+      }
+      #versus-banner {
+        top: 32%;
+        left: 0;
+        right: 0;
+        font-size: clamp(56px, 12vw, 110px);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #0288d1;
+        text-shadow: 4px 4px 0 #26221c;
+        z-index: 8;
+      }
+      #versus-banner[hidden] {
+        display: none;
+      }
+      #versus-banner.versus-banner-show {
+        animation: swap-pop 0.45s ease-out both;
+      }
       #campaign-map {
         width: min(780px, 94vw);
         z-index: 6;
@@ -340,6 +392,7 @@
     <div id="title" class="overlay">TANDEM</div>
     <div id="press-to-play" class="overlay">PRESS TO PLAY</div>
     <button type="button" id="map-open" class="overlay">Campaign map</button>
+    <button type="button" id="versus-toggle" class="overlay" aria-pressed="false">VERSUS RACE</button>
     <div class="overlay cabinet cabinet-steer-wrap">
       <div id="cabinet-steer" class="cabinet-status">BOT — STEER</div>
       <div class="cabinet-hint">A / D or ← →</div>
@@ -355,6 +408,8 @@
     </div>
     <div id="solo-both" class="overlay" hidden>SOLO BOTH ROLES</div>
     <div id="swap-banner" class="overlay swap-banner" hidden>SWAP!</div>
+    <div id="versus-banner" class="overlay" hidden></div>
+    <div id="hud-versus" class="overlay" hidden></div>
     <div id="hud-steer" class="overlay hud">BOT = STEER</div>
     <div id="hud-hop" class="overlay hud">BOT = HOP</div>
     <div id="hint" class="overlay">A/D STEER · SPACE JUMP</div>

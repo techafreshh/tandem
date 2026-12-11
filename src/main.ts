@@ -8,7 +8,10 @@ import { TUNING } from "./config/tuning";
 import {
   attachKeyboard,
   clearKeyboardState,
+  consumeVersusJumpPressed,
   createKeyboardState,
+  versusAxis,
+  versusJumpHeld,
 } from "./input/keyboard";
 import {
   claimRoleWithBaseline,
@@ -25,6 +28,7 @@ import {
 import {
   createBodyState,
   resetBodyForRestart,
+  speedMultiplier,
   type BodyState,
   type RoleInput,
 } from "./physics/body";
@@ -35,13 +39,26 @@ import {
   worldSnapshot,
   type WorldSnapshot,
 } from "./physics/world";
-import { updateBlobVisual } from "./render/blob";
+import { createBlob, updateBlobVisual } from "./render/blob";
 import { updateCarnivalBackground } from "./render/carnival";
 import { ROOM_DEFS, worldDefForRoom, type RoomDef } from "./rooms/roomDefs";
-import { createDoorVisual, createScene, disposeGroup } from "./render/scene";
+import {
+  createDoorVisual,
+  createLeaderCameraState,
+  createScene,
+  disposeGroup,
+  fitCamera,
+  snapLeaderCamera,
+  updateLeaderCamera,
+} from "./render/scene";
 import { createToysVisual, updateToysVisual, type ToysVisual } from "./render/toys";
 import { createSaveStore, type SaveV1 } from "./save/save";
-import { mountHud } from "./ui/hud";
+import {
+  matchResultText,
+  mountHud,
+  roundWinText,
+  versusScoreText,
+} from "./ui/hud";
 import { hudLabelText, mountLobby } from "./ui/lobby";
 import { isRoomUnlocked, mountMap } from "./ui/map";
 import {
@@ -51,11 +68,60 @@ import {
 } from "./ui/pause";
 import { mountResults } from "./ui/results";
 import {
+  applyBubbleWrap,
+  bubbleWrapFor,
+  clearCollectedStarIds,
+  createVersusMatch,
+  leaderPlayer,
+  nextRound,
+  recordBubbleWrap,
+  recordRoundWin,
+  recordStar,
+  replayRound,
+  syncVersusStars,
+  type BubbleWrapEvent,
+  type VersusEvent,
+  type VersusPlayer,
+} from "./versus/versus";
+import {
   isVerifyRequested,
   mountVerifyReport,
   runVerifySuite,
   verifyReportLines,
 } from "./verify/scripted";
+
+interface VersusBodySnapshot extends BodyState {
+  player: VersusPlayer;
+  index: number;
+  speedMultiplier: number;
+  stars: number;
+  starPickups: number;
+}
+
+interface VersusStateSnapshot {
+  active: boolean;
+  inVersus: boolean;
+  round: number;
+  roundNumber: number;
+  scores: { p1: number; p2: number };
+  scoreP1: number;
+  scoreP2: number;
+  score: string;
+  leader: VersusPlayer;
+  leaderPlayer: VersusPlayer;
+  winner: VersusPlayer | null;
+  matchWinner: VersusPlayer | null;
+  resultText: string | null;
+  roundDecided: boolean;
+  roundWinner: VersusPlayer | null;
+  bubbleWrapCount: number;
+  lastBubbleWrap: BubbleWrapEvent | null;
+  events: VersusEvent[];
+  stars: { p1: number; p2: number };
+  p1: VersusBodySnapshot;
+  p2: VersusBodySnapshot;
+  bodies: VersusBodySnapshot[];
+}
 
 declare global {
   interface Window {
@@ -122,6 +188,55 @@ declare global {
         save: SaveV1;
         savedStars: number[];
         bestTimes: (number | null)[];
+        versusActive: boolean;
+        inVersus: boolean;
+        isVersus: boolean;
+        versus: VersusStateSnapshot;
+        versusMatch: VersusStateSnapshot;
+        versusScores: { p1: number; p2: number };
+        scores: { p1: number; p2: number };
+        scoreP1: number;
+        scoreP2: number;
+        matchScore: string;
+        versusScore: string;
+        round: number;
+        versusRound: number;
+        matchRound: number;
+        leader: VersusPlayer;
+        leaderPlayer: VersusPlayer;
+        winner: VersusPlayer | null;
+        matchWinner: VersusPlayer | null;
+        resultText: string | null;
+        matchResultText: string | null;
+        bubbleWrapCount: number;
+        bubbleWrap: BubbleWrapEvent | null;
+        lastBubbleWrap: BubbleWrapEvent | null;
+        p1Body: VersusBodySnapshot;
+        p2Body: VersusBodySnapshot;
+        player1: VersusBodySnapshot;
+        player2: VersusBodySnapshot;
+        p1: VersusBodySnapshot;
+        p2: VersusBodySnapshot;
+        bodies: VersusBodySnapshot[];
+        players: VersusBodySnapshot[];
+        p1X: number;
+        p1Y: number;
+        p2X: number;
+        p2Y: number;
+        cameraX: number;
+        cameraY: number;
+        screenWidth: number;
+        viewWidth: number;
+        versusViewWidth: number;
+        speedMultiplier: number;
+        p1SpeedMultiplier: number;
+        p2SpeedMultiplier: number;
+        p1Axis: number;
+        p2Axis: number;
+        p1JumpHeld: boolean;
+        p2JumpHeld: boolean;
+        p1JumpPressed: boolean;
+        p2JumpPressed: boolean;
       } & Omit<WorldSnapshot, "stars">;
       getRenderState: () => {
         blobScaleX: number;
@@ -134,11 +249,48 @@ declare global {
         canvasHeight: number;
         canvasClientWidth: number;
         canvasClientHeight: number;
+        cameraX: number;
+        cameraY: number;
+        cameraLeft: number;
+        cameraRight: number;
+        cameraTop: number;
+        cameraBottom: number;
+        screenWidth: number;
+        viewWidth: number;
+        versusActive: boolean;
+        inVersus: boolean;
+        leader: VersusPlayer;
+        p1X: number;
+        p1Y: number;
+        p2X: number;
+        p2Y: number;
+        p2Visible: boolean;
+        player2Visible: boolean;
+        p2BlobScaleX: number;
+        p2BlobScaleY: number;
+        p2SplatActive: boolean;
+        p2SplatTimer: number;
+        p1SplatActive: boolean;
+        p1SplatTimer: number;
       };
       getStepCount: () => number;
       teleport: (x: number, y: number) => void;
       setBodyPosition: (x: number, y: number) => void;
       debugTeleport: (x: number, y: number) => void;
+      teleportPlayer: (player: number | string, x: number, y: number) => void;
+      setPlayerPosition: (player: number | string, x: number, y: number) => void;
+      teleportP1: (x: number, y: number) => void;
+      teleportP2: (x: number, y: number) => void;
+      setP1Position: (x: number, y: number) => void;
+      setP2Position: (x: number, y: number) => void;
+      movePlayer: (player: number | string, x: number, y: number) => void;
+      startVersus: () => void;
+      startVersusRound: () => void;
+      toggleVersus: () => void;
+      exitVersus: () => void;
+      stopVersus: () => void;
+      endVersus: () => void;
+      getVersusState: () => VersusStateSnapshot;
       resetRun: () => void;
       getWorld: () => WorldSnapshot;
       getPlatforms: () => WorldSnapshot["platforms"];
@@ -163,6 +315,15 @@ declare global {
 
 const state: BodyState = createBodyState();
 let world = createWorldState(worldDefForRoom(ROOM_DEFS[0]));
+// Versus (#15): a complete second body in its own twin world (see
+// versus.ts); stepped verbatim by the unchanged stepWorld.
+const p2State: BodyState = createBodyState();
+let p2World = createWorldState(worldDefForRoom(ROOM_DEFS[0]));
+let inVersus = false;
+let versusMatch = createVersusMatch();
+const leaderCam = createLeaderCameraState();
+let lastP1Input: RoleInput = { axis: 0, jumpHeld: false, jumpPressed: false };
+let lastP2Input: RoleInput = { axis: 0, jumpHeld: false, jumpPressed: false };
 
 const {
   canvas,
@@ -176,6 +337,10 @@ const {
 } = createScene(world);
 let toys: ToysVisual = initialToys;
 let doorGroup: ReturnType<typeof createDoorVisual> = initialDoor;
+const p2Blob = createBlob({ name: "player2", bodyColor: 0x29b6f6 });
+p2Blob.group.position.set(p2World.def.spawn.x, p2World.def.spawn.y, 1);
+p2Blob.group.visible = false;
+scene.add(p2Blob.group);
 
 const keyboard = createKeyboardState();
 const assignments = createRoleAssignments();
@@ -193,11 +358,20 @@ let elapsed = 0;
 const hud = mountHud();
 const pause = mountPause({
   onResume: () => closePause(),
-  onRestart: () => resetRun(),
+  onRestart: () => {
+    // A decided match cannot be round-reset (stepping stays frozen
+    // under the sticky result banner), so restart starts a rematch.
+    if (inVersus && versusMatch.winner) startVersus();
+    else if (inVersus) resetVersusRound(true);
+    else resetRun();
+  },
   onQuit: () => openMap(),
 });
 const results = mountResults({
-  onPlayAgain: () => resetRun(),
+  onPlayAgain: () => {
+    if (inVersus && versusMatch.winner) startVersus();
+    else resetRun();
+  },
   onMap: () => openMap(),
 });
 
@@ -262,6 +436,7 @@ function handlePauseToggle(): void {
 }
 
 function openMap(): void {
+  exitVersus();
   mode = "map";
   clearKeyboardState(keyboard);
   accumulator = 0;
@@ -279,6 +454,7 @@ function loadRoomWorld(roomIndex: number): void {
   const room = ROOM_DEFS[roomIndex];
   if (!room) return;
   world = createWorldState(worldDefForRoom(room));
+  p2World = createWorldState(worldDefForRoom(room));
   disposeGroup(toys.group);
   scene.remove(toys.group);
   disposeGroup(doorGroup);
@@ -291,8 +467,198 @@ function loadRoomWorld(roomIndex: number): void {
   scene.add(doorGroup);
 }
 
+/** Leaves versus: hides P2, restores the co-op camera/HUD. Match kept. */
+function exitVersus(): void {
+  if (!inVersus) return;
+  inVersus = false;
+  p2Blob.group.visible = false;
+  leaderCam.x = 0;
+  fitCamera(camera, window.innerWidth, window.innerHeight);
+  camera.position.set(0, TUNING.VIEW_CENTER_Y, 10);
+  hud.setVersusScore("");
+  hud.hideVersusBanner();
+  hud.setVersusToggleLabel(false);
+  clearKeyboardState(keyboard);
+}
+
+/** Round reset: both bodies/worlds fresh at spawn; match scores kept. */
+function resetVersusRound(snapCamera: boolean): void {
+  // Worlds re-arm their stars below, so per-round star ids must clear
+  // here too — this is also the pause-restart path, which never calls
+  // nextRound/replayRound.
+  clearCollectedStarIds(versusMatch);
+  resetWorldState(world, state);
+  resetBodyForRestart(state, world.def.spawn);
+  resetWorldState(p2World, p2State);
+  resetBodyForRestart(p2State, p2World.def.spawn);
+  lastP1Input = { axis: 0, jumpHeld: false, jumpPressed: false };
+  lastP2Input = { axis: 0, jumpHeld: false, jumpPressed: false };
+  lastSteerInput = { ...lastP1Input };
+  lastHopInput = { ...lastP1Input };
+  runTimeSeconds = 0;
+  starsCollected = 0;
+  accumulator = 0;
+  clearKeyboardState(keyboard);
+  hud.hideSwapBanner();
+  pause.setOpen(false);
+  results.hide();
+  campaignMap.hide();
+  mode = "room";
+  hud.setVersusScore(
+    versusScoreText(
+      versusMatch.scores.p1,
+      versusMatch.scores.p2,
+      versusMatch.round,
+    ),
+  );
+  if (snapCamera) {
+    snapLeaderCamera(
+      camera,
+      leaderCam,
+      state,
+      p2State,
+      window.innerWidth,
+      window.innerHeight,
+    );
+  }
+}
+
+/** Starts a fresh best-of-5 versus match on the loaded campaign room. */
+function startVersus(): void {
+  pause.setOpen(false);
+  campaignMap.hide();
+  results.hide();
+  mode = "room";
+  lobby.dismissPressToPlay();
+  versusMatch = createVersusMatch();
+  inVersus = true;
+  hud.hideVersusBanner();
+  loadRoomWorld(currentRoomIndex);
+  resetVersusRound(true);
+  p2Blob.group.visible = true;
+  hud.setVersusToggleLabel(true);
+}
+
+function toggleVersus(): void {
+  if (inVersus) exitVersus();
+  else startVersus();
+}
+
+/**
+ * One versus sim step (#15): split-keymap inputs, twin worlds stepped
+ * verbatim with stars union-synced between them, then bubble-wrap and
+ * the round/match decision. Swap events are dropped (complete bodies
+ * have no roles to swap) and cannon confetti only fires from P1's world.
+ */
+function stepVersusTick(dt: number): void {
+  if (versusMatch.winner) return;
+  const p1Input: RoleInput = {
+    axis: versusAxis(keyboard, 1),
+    jumpHeld: versusJumpHeld(keyboard, 1),
+    jumpPressed: consumeVersusJumpPressed(keyboard, 1),
+  };
+  const p2Input: RoleInput = {
+    axis: versusAxis(keyboard, 2),
+    jumpHeld: versusJumpHeld(keyboard, 2),
+    jumpPressed: consumeVersusJumpPressed(keyboard, 2),
+  };
+  lastP1Input = p1Input;
+  lastP2Input = p2Input;
+  // Top-level axis/jump state mirrors P1, as in co-op.
+  lastSteerInput = p1Input;
+  lastHopInput = p1Input;
+
+  const events1 = stepWorld(world, state, p1Input, dt);
+  for (const event of events1) {
+    if (event.type === "swap") continue;
+    toys.handleEvent(event);
+    audio.handleWorldEvent(event);
+    if (event.type === "star") {
+      if (recordStar(versusMatch, 1, event.starId, event.x, event.y)) {
+        state.burstTimer = TUNING.VERSUS_STAR_BURST_TIME;
+      }
+    }
+  }
+  starsCollected = world.counters.starPickups;
+
+  syncVersusStars(world, p2World);
+
+  const events2 = stepWorld(p2World, p2State, p2Input, dt);
+  for (const event of events2) {
+    if (event.type === "swap") continue;
+    if (event.type !== "cannon") {
+      toys.handleEvent(event);
+      audio.handleWorldEvent(event);
+    }
+    if (event.type === "star") {
+      if (recordStar(versusMatch, 2, event.starId, event.x, event.y)) {
+        p2State.burstTimer = TUNING.VERSUS_STAR_BURST_TIME;
+      }
+    }
+  }
+  syncVersusStars(world, p2World);
+  starsCollected = world.counters.starPickups;
+
+  const wrap = bubbleWrapFor(state, p2State);
+  if (wrap) {
+    applyBubbleWrap(wrap.player === 1 ? state : p2State, wrap);
+    recordBubbleWrap(versusMatch, wrap);
+    audio.playPop();
+  }
+
+  const p1Clear = state.clear;
+  const p2Clear = p2State.clear;
+  if (p1Clear && p2Clear) {
+    const round = versusMatch.round;
+    replayRound(versusMatch);
+    hud.showVersusBanner(
+      `DRAW · ROUND ${round} REPLAY · ${versusMatch.score}`,
+      false,
+    );
+    resetVersusRound(true);
+    return;
+  }
+  if (!p1Clear && !p2Clear) return;
+
+  const winnerPlayer: VersusPlayer = p1Clear ? 1 : 2;
+  const finishedRound = versusMatch.round;
+  const outcome = recordRoundWin(versusMatch, winnerPlayer);
+  if (outcome.ignored) return;
+  if (outcome.matchOver) {
+    hud.showVersusBanner(
+      matchResultText(
+        winnerPlayer,
+        versusMatch.scores.p1,
+        versusMatch.scores.p2,
+      ),
+      true,
+    );
+    hud.setVersusScore(
+      versusScoreText(
+        versusMatch.scores.p1,
+        versusMatch.scores.p2,
+        versusMatch.round,
+      ),
+    );
+    // Match decided: bodies freeze at the door (stepVersusTick guards).
+    return;
+  }
+  hud.showVersusBanner(
+    roundWinText(
+      winnerPlayer,
+      finishedRound,
+      versusMatch.scores.p1,
+      versusMatch.scores.p2,
+    ),
+    false,
+  );
+  nextRound(versusMatch);
+  resetVersusRound(true);
+}
+
 function startRoom(roomIndex: number): void {
   if (!isRoomUnlocked(saveStore.get(), roomIndex)) return;
+  exitVersus();
   currentRoomIndex = roomIndex;
   campaignMap.hide();
   loadRoomWorld(roomIndex);
@@ -300,6 +666,7 @@ function startRoom(roomIndex: number): void {
 }
 
 function resetRun(): void {
+  exitVersus();
   steerBotPartner.reset();
   hopBotPartner.reset();
   lastSteerInput = { ...IDLE_INPUT };
@@ -340,6 +707,14 @@ function resetRun(): void {
 function startFromLobby(): void {
   if (mode === "paused" || mode === "map") return;
   lobby.dismissPressToPlay();
+  if (inVersus && versusMatch.winner) {
+    startVersus();
+    return;
+  }
+  if (inVersus) {
+    resetVersusRound(true);
+    return;
+  }
   resetRun();
 }
 
@@ -366,8 +741,19 @@ function rebuildRoleSources(): void {
   hopSource = createRoleSource("hop", assignments.hop, keyboard, hopBotPartner);
 }
 
+const versusToggleButton = document.getElementById("versus-toggle");
+versusToggleButton?.addEventListener("click", () => {
+  audio.unlock();
+  toggleVersus();
+  // A focused button would swallow a later Space jump press (P2's hop).
+  versusToggleButton.blur?.();
+});
+
 attachKeyboard(window, keyboard, {
   onStart: startFromLobby,
+  onVersusToggle: () => {
+    if (mode !== "paused") toggleVersus();
+  },
   onPauseToggle: handlePauseToggle,
   onMuteToggle: () => {
     audio.unlock();
@@ -378,6 +764,9 @@ attachKeyboard(window, keyboard, {
     audio.unlock();
   },
   onClaim: (role) => {
+    // Versus bodies are complete: the physical keys are movement now,
+    // so lobby claims stay suppressed while a match is active (#15).
+    if (inVersus) return;
     // Keydowns fire onClaim even when the role is already owned (a no-op
     // claim); only a genuine claim may refresh the restart baseline, or
     // ordinary post-swap play would bake the swapped owners into it.
@@ -407,18 +796,87 @@ function renderFields() {
   };
 }
 
-/** Debug/verification seam: place the body cleanly (no events, no deaths). */
-function teleportBody(x: number, y: number): void {
+/** Debug/verification seam: place a body cleanly (no events, no deaths). */
+function teleportBodyFor(body: BodyState, x: number, y: number): void {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-  state.x = x;
-  state.y = y;
-  state.vx = 0;
-  state.vy = 0;
-  state.grounded = false;
-  state.coyote = 0;
-  state.jumpBuffer = 0;
-  state.boostTimer = 0;
-  state.groundPlatformId = null;
+  body.x = x;
+  body.y = y;
+  body.vx = 0;
+  body.vy = 0;
+  body.grounded = false;
+  body.coyote = 0;
+  body.jumpBuffer = 0;
+  body.canCutJump = false;
+  body.prevJumpHeld = false;
+  body.boostTimer = 0;
+  body.burstTimer = 0;
+  body.groundPlatformId = null;
+}
+
+function teleportBody(x: number, y: number): void {
+  teleportBodyFor(state, x, y);
+}
+
+function teleportPlayerBody(
+  player: number | string,
+  x: number,
+  y: number,
+): void {
+  const isP2 =
+    player === 2 ||
+    player === "2" ||
+    player === "p2" ||
+    player === "P2" ||
+    player === "player2" ||
+    player === "Player2";
+  teleportBodyFor(isP2 ? p2State : state, x, y);
+}
+
+function bodySnapshot(
+  body: BodyState,
+  player: VersusPlayer,
+  bodyWorld: typeof world,
+): VersusBodySnapshot {
+  return {
+    ...body,
+    player,
+    index: player - 1,
+    speedMultiplier: speedMultiplier(body),
+    stars: bodyWorld.counters.starPickups,
+    starPickups: bodyWorld.counters.starPickups,
+  };
+}
+
+function versusSnapshot(): VersusStateSnapshot {
+  const leader = leaderPlayer(state.x, p2State.x);
+  const p1 = bodySnapshot(state, 1, world);
+  const p2 = bodySnapshot(p2State, 2, p2World);
+  return {
+    active: inVersus,
+    inVersus,
+    round: versusMatch.round,
+    roundNumber: versusMatch.round,
+    scores: { ...versusMatch.scores },
+    scoreP1: versusMatch.scores.p1,
+    scoreP2: versusMatch.scores.p2,
+    score: versusMatch.score,
+    leader,
+    leaderPlayer: leader,
+    winner: versusMatch.winner,
+    matchWinner: versusMatch.winner,
+    resultText: versusMatch.resultText,
+    roundDecided: versusMatch.roundDecided,
+    roundWinner: versusMatch.roundWinner,
+    bubbleWrapCount: versusMatch.bubbleWrapCount,
+    lastBubbleWrap: versusMatch.lastBubbleWrap
+      ? { ...versusMatch.lastBubbleWrap }
+      : null,
+    events: versusMatch.events.map((event) => ({ ...event })),
+    stars: { ...versusMatch.stars },
+    p1,
+    p2,
+    bodies: [p1, p2],
+  };
 }
 
 window.__tandem = {
@@ -427,6 +885,7 @@ window.__tandem = {
     const audioState = audio.getState();
     const save = saveStore.get();
     const composition = compositionFor(assignments);
+    const vs = versusSnapshot();
     return {
     ...state,
     ...snapshot,
@@ -490,6 +949,57 @@ window.__tandem = {
     save,
     savedStars: save.stars,
     bestTimes: save.bestTimes,
+    // Versus (#15): added after the world snapshot spread so neither the
+    // body nor the world fields above can clobber the match surface.
+    versusActive: inVersus,
+    inVersus,
+    isVersus: inVersus,
+    versus: vs,
+    versusMatch: vs,
+    versusScores: { ...versusMatch.scores },
+    scores: { ...versusMatch.scores },
+    scoreP1: versusMatch.scores.p1,
+    scoreP2: versusMatch.scores.p2,
+    matchScore: versusMatch.score,
+    versusScore: versusMatch.score,
+    round: versusMatch.round,
+    versusRound: versusMatch.round,
+    matchRound: versusMatch.round,
+    leader: vs.leader,
+    leaderPlayer: vs.leader,
+    winner: versusMatch.winner,
+    matchWinner: versusMatch.winner,
+    resultText: versusMatch.resultText,
+    matchResultText: versusMatch.resultText,
+    bubbleWrapCount: versusMatch.bubbleWrapCount,
+    bubbleWrap: vs.lastBubbleWrap,
+    lastBubbleWrap: vs.lastBubbleWrap,
+    p1Body: vs.p1,
+    p2Body: vs.p2,
+    player1: vs.p1,
+    player2: vs.p2,
+    p1: vs.p1,
+    p2: vs.p2,
+    bodies: vs.bodies,
+    players: vs.bodies,
+    p1X: state.x,
+    p1Y: state.y,
+    p2X: p2State.x,
+    p2Y: p2State.y,
+    cameraX: inVersus ? leaderCam.x : camera.position.x,
+    cameraY: camera.position.y,
+    screenWidth: inVersus ? TUNING.VERSUS_VIEW_WIDTH : TUNING.VIEW_WIDTH,
+    viewWidth: inVersus ? TUNING.VERSUS_VIEW_WIDTH : TUNING.VIEW_WIDTH,
+    versusViewWidth: TUNING.VERSUS_VIEW_WIDTH,
+    speedMultiplier: speedMultiplier(state),
+    p1SpeedMultiplier: vs.p1.speedMultiplier,
+    p2SpeedMultiplier: vs.p2.speedMultiplier,
+    p1Axis: lastP1Input.axis,
+    p2Axis: lastP2Input.axis,
+    p1JumpHeld: lastP1Input.jumpHeld,
+    p2JumpHeld: lastP2Input.jumpHeld,
+    p1JumpPressed: lastP1Input.jumpPressed,
+    p2JumpPressed: lastP2Input.jumpPressed,
     };
   },
   getRenderState: () => ({
@@ -498,11 +1008,48 @@ window.__tandem = {
     canvasHeight: canvas.height,
     canvasClientWidth: canvas.clientWidth,
     canvasClientHeight: canvas.clientHeight,
+    cameraX: camera.position.x,
+    cameraY: camera.position.y,
+    cameraLeft: camera.left,
+    cameraRight: camera.right,
+    cameraTop: camera.top,
+    cameraBottom: camera.bottom,
+    screenWidth: camera.right - camera.left,
+    viewWidth: camera.right - camera.left,
+    versusActive: inVersus,
+    inVersus,
+    leader: leaderPlayer(state.x, p2State.x),
+    p1X: state.x,
+    p1Y: state.y,
+    p2X: p2State.x,
+    p2Y: p2State.y,
+    p2Visible: p2Blob.group.visible,
+    player2Visible: p2Blob.group.visible,
+    p2BlobScaleX: p2Blob.group.scale.x,
+    p2BlobScaleY: p2Blob.group.scale.y,
+    p2SplatActive: p2Blob.splatActive,
+    p2SplatTimer: p2Blob.splatTimer,
+    p1SplatActive: blob.splatActive,
+    p1SplatTimer: blob.splatTimer,
   }),
   getStepCount: () => state.stepCount,
   teleport: teleportBody,
   setBodyPosition: teleportBody,
   debugTeleport: teleportBody,
+  teleportPlayer: teleportPlayerBody,
+  setPlayerPosition: teleportPlayerBody,
+  movePlayer: teleportPlayerBody,
+  teleportP1: (x: number, y: number) => teleportBodyFor(state, x, y),
+  teleportP2: (x: number, y: number) => teleportBodyFor(p2State, x, y),
+  setP1Position: (x: number, y: number) => teleportBodyFor(state, x, y),
+  setP2Position: (x: number, y: number) => teleportBodyFor(p2State, x, y),
+  startVersus,
+  startVersusRound: startVersus,
+  toggleVersus,
+  exitVersus,
+  stopVersus: exitVersus,
+  endVersus: exitVersus,
+  getVersusState: () => versusSnapshot(),
   resetRun: () => resetRun(),
   openMap: () => openMap(),
   startRoom: (roomIndex: number) => startRoom(roomIndex),
@@ -541,6 +1088,13 @@ function animate(now: number): void {
     // by the first step that samples it; lazy sampling inside the loop
     // still avoids consuming a queued edge on frames with no step).
     while (accumulator >= TUNING.SIM_DT) {
+      if (inVersus) {
+        // Versus steps the twin worlds with the split keymaps; once the
+        // match is decided this is a no-op and the bodies stay frozen.
+        if (!versusMatch.winner) stepVersusTick(TUNING.SIM_DT);
+        accumulator -= TUNING.SIM_DT;
+        continue;
+      }
       const observation = createBotObservation(
         world,
         state,
@@ -591,10 +1145,27 @@ function animate(now: number): void {
   const displayAxis = inRoom ? lastSteerInput.axis : 0;
 
   updateBlobVisual(blob, state, displayAxis, inRoom ? frameSeconds : 0);
+  if (inVersus) {
+    updateBlobVisual(
+      p2Blob,
+      p2State,
+      inRoom ? lastP2Input.axis : 0,
+      inRoom ? frameSeconds : 0,
+    );
+    updateLeaderCamera(
+      camera,
+      leaderCam,
+      state,
+      p2State,
+      inRoom ? frameSeconds : 0,
+      window.innerWidth,
+      window.innerHeight,
+    );
+  }
   updateToysVisual(toys, world, inRoom ? frameSeconds : 0);
-  updateCarnivalBackground(carnival, state.x, elapsed);
+  updateCarnivalBackground(carnival, inVersus ? leaderCam.x : state.x, elapsed);
 
-  if (inRoom && state.clear) {
+  if (inRoom && !inVersus && state.clear) {
     mode = "results";
     // Progress save trigger: preserve-max stars / preserve-min time.
     saveStore.recordRoomClear(currentRoomIndex, starsCollected, runTimeSeconds);
@@ -606,13 +1177,26 @@ function animate(now: number): void {
     });
   }
 
+  if (inVersus) {
+    hud.setVersusScore(
+      versusScoreText(
+        versusMatch.scores.p1,
+        versusMatch.scores.p2,
+        versusMatch.round,
+      ),
+    );
+  }
   hud.update({
     deaths: state.deaths,
     timeSeconds: runTimeSeconds,
     stars: starsCollected,
     roomName: currentRoom().name,
-    steerLabel: hudLabelText("steer", assignments),
-    hopLabel: hudLabelText("hop", assignments),
+    steerLabel: inVersus
+      ? "P1 = A/D STEER · W JUMP"
+      : hudLabelText("steer", assignments),
+    hopLabel: inVersus
+      ? "P2 = ARROWS STEER · SPACE JUMP"
+      : hudLabelText("hop", assignments),
   });
 
   renderer.render(scene, camera);
@@ -631,5 +1215,12 @@ function runVerifyMode(): void {
   mountVerifyReport(report);
 }
 
+// Versus autostart (`?versus=1`, mirroring `?verify=1`): fresh match on
+// the loaded room before the first frame.
+function isVersusRequested(search: string): boolean {
+  return new URLSearchParams(search).get("versus") === "1";
+}
+
 runVerifyMode();
+if (isVersusRequested(window.location.search)) startVersus();
 requestAnimationFrame(animate);

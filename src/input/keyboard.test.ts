@@ -3,9 +3,11 @@ import {
   attachKeyboard,
   clearKeyboardState,
   consumeHopPressed,
+  consumeVersusJumpPressed,
   createKeyboardState,
   hopHeld,
   isMuteToggleCode,
+  isVersusToggleCode,
   isPauseToggleCode,
   isStartCode,
   keyCodeFor,
@@ -13,6 +15,8 @@ import {
   keyUpState,
   roleForCode,
   steerAxis,
+  versusAxis,
+  versusJumpHeld,
 } from "./keyboard";
 
 describe("locked co-op key map", () => {
@@ -203,6 +207,82 @@ describe("attachKeyboard start", () => {
     expect(starts).toBe(1);
     keydown(event("Enter"));
     expect(starts).toBe(2);
+  });
+});
+
+describe("versus split keymap (#15)", () => {
+  it("P1 axis ignores arrows and P2 axis ignores A/D", () => {
+    const state = createKeyboardState();
+    keyDownState(state, { code: "KeyD" });
+    expect(versusAxis(state, 1)).toBe(1);
+    expect(versusAxis(state, 2)).toBe(0);
+    keyDownState(state, { code: "ArrowLeft" });
+    expect(versusAxis(state, 2)).toBe(-1);
+    expect(versusAxis(state, 1)).toBe(1);
+    keyDownState(state, { code: "KeyA" });
+    expect(versusAxis(state, 1)).toBe(0);
+    expect(versusAxis(state, 2)).toBe(-1);
+  });
+
+  it("W queues only P1's edge; Space/ArrowUp queue only P2's (and legacy)", () => {
+    const state = createKeyboardState();
+    keyDownState(state, { key: "w" });
+    expect(versusJumpHeld(state, 1)).toBe(true);
+    expect(versusJumpHeld(state, 2)).toBe(false);
+    expect(consumeVersusJumpPressed(state, 1)).toBe(true);
+    expect(consumeVersusJumpPressed(state, 1)).toBe(false);
+    expect(consumeVersusJumpPressed(state, 2)).toBe(false);
+    expect(consumeHopPressed(state)).toBe(false);
+    keyUpState(state, { key: "w" });
+    keyDownState(state, { code: "Space" });
+    expect(versusJumpHeld(state, 2)).toBe(true);
+    expect(versusJumpHeld(state, 1)).toBe(false);
+    expect(consumeVersusJumpPressed(state, 2)).toBe(true);
+    expect(consumeVersusJumpPressed(state, 1)).toBe(false);
+    expect(consumeHopPressed(state)).toBe(true);
+    keyDownState(state, { code: "ArrowUp" });
+    expect(consumeVersusJumpPressed(state, 2)).toBe(true);
+    expect(consumeVersusJumpPressed(state, 1)).toBe(false);
+  });
+
+  it("clear clears both versus queues", () => {
+    const state = createKeyboardState();
+    keyDownState(state, { code: "KeyW" });
+    keyDownState(state, { code: "Space" });
+    clearKeyboardState(state);
+    expect(consumeVersusJumpPressed(state, 1)).toBe(false);
+    expect(consumeVersusJumpPressed(state, 2)).toBe(false);
+  });
+
+  it("KeyV is the versus toggle and claims no co-op role", () => {
+    expect(isVersusToggleCode("KeyV")).toBe(true);
+    expect(isVersusToggleCode("KeyA")).toBe(false);
+    const state = createKeyboardState();
+    expect(keyCodeFor({ key: "v" })).toBe("KeyV");
+    expect(keyDownState(state, { code: "KeyV" }).claimedRole).toBeNull();
+    expect(roleForCode("KeyV")).toBeNull();
+  });
+
+  it("attachKeyboard fires onVersusToggle once per non-repeat KeyV", () => {
+    const listeners = new Map<string, (event: never) => void>();
+    const fakeWindow = {
+      addEventListener: (type: string, fn: (event: never) => void) =>
+        listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    };
+    let toggles = 0;
+    attachKeyboard(fakeWindow as unknown as Window, createKeyboardState(), {
+      onVersusToggle: () => toggles++,
+    });
+    const keydown = listeners.get("keydown")!;
+    const event = (code: string, repeat = false) =>
+      ({ code, repeat, preventDefault: () => {} }) as never;
+    keydown(event("KeyV"));
+    expect(toggles).toBe(1);
+    keydown(event("KeyV", true));
+    expect(toggles).toBe(1);
+    keydown(event("KeyA"));
+    expect(toggles).toBe(1);
   });
 });
 

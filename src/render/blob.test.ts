@@ -129,6 +129,22 @@ describe("splat scale-pop", () => {
   });
 });
 
+describe("createBlob options (#15)", () => {
+  it("defaults to the pink co-op blob named player", () => {
+    const visual = createBlob();
+    expect(visual.group.name).toBe("player");
+    const material = visual.body.material as { color: { getHex: () => number } };
+    expect(material.color.getHex()).toBe(0xff2e88);
+  });
+
+  it("applies a custom name and body color (P2)", () => {
+    const visual = createBlob({ name: "player2", bodyColor: 0x29b6f6 });
+    expect(visual.group.name).toBe("player2");
+    const material = visual.body.material as { color: { getHex: () => number } };
+    expect(material.color.getHex()).toBe(0x29b6f6);
+  });
+});
+
 describe("stubby feet", () => {
   it("build two feet below the body", () => {
     const visual = createBlob();
