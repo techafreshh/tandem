@@ -9,6 +9,7 @@ import {
   type AudioSnapshot,
 } from "./audio";
 import type { WorldEvent } from "../physics/world";
+import { createBotPartner } from "../bot/botPartner";
 
 // --- Fakes (cast through unknown; vitest runs in the node environment) ------
 
@@ -486,6 +487,53 @@ describe("world-event mapping", () => {
     h.audio.handleWorldEvent({ type: "respawn", x: 0, y: 0, cause: "spikes" });
     expect(h.audio.events.filter((e) => e === "splat")).toHaveLength(1);
     expect(h.speech.spoken.filter((u) => u.text === "AGAIN!")).toHaveLength(1);
+    h.audio.dispose();
+  });
+
+  it("fall death with suppressDeathBark -> splat only", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent(deathFall, { suppressDeathBark: true });
+    expect(h.audio.events).toContain("splat");
+    expect(h.audio.events).not.toContain("NOOO!");
+    expect(h.audio.events).not.toContain("AGAIN!");
+    expect(h.audio.events).not.toContain("bark");
+    expect(h.speech.spoken).toEqual([]);
+    h.audio.dispose();
+  });
+
+  it("spikes death with suppressDeathBark -> splat only", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent(deathSpikes, { suppressDeathBark: true });
+    expect(h.audio.events).toContain("splat");
+    expect(h.audio.events).not.toContain("AGAIN!");
+    expect(h.audio.events).not.toContain("bark");
+    expect(h.speech.spoken).toEqual([]);
+    h.audio.dispose();
+  });
+
+  it("suppressDeathBark does not affect non-death barks", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent(spring, { suppressDeathBark: true });
+    expect(h.audio.events).toContain("boing");
+    expect(h.speech.spoken.map((u) => u.text)).toContain("WHEE!");
+    h.audio.dispose();
+  });
+
+  it("bot-routed fall death queues exactly one speech (the bot bark)", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const hop = createBotPartner("hop", { onBark: (t) => h.audio.bark(t) });
+    // Mirror the main.ts co-op order: audio first (suppressed), then bot.
+    h.audio.handleWorldEvent(deathFall, { suppressDeathBark: true });
+    hop.handleWorldEvent(deathFall);
+    expect(h.speech.spoken).toHaveLength(1);
+    expect(["OUCH!", "SPLAT!", "MY BAD!"]).toContain(h.speech.spoken[0]?.text);
+    expect(h.audio.events).toContain("splat");
+    expect(h.audio.events).not.toContain("NOOO!");
+    expect(h.audio.events).not.toContain("AGAIN!");
     h.audio.dispose();
   });
 
