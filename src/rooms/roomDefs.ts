@@ -299,7 +299,7 @@ const RAW_ROOM_DEFS: RoomDef[] = [
       { x: -2.4, y: 2 },
       { x: 0.5, y: 2.75 },
       { x: 3.1, y: 2.75 },
-      { x: 6.9, y: 4.2 },
+      { x: 6.9, y: 4.1 },
     ],
     {
       name: "Escalator",
@@ -322,7 +322,7 @@ const RAW_ROOM_DEFS: RoomDef[] = [
           range: 1,
           speed: 1.4,
         },
-        ledge("r8-final-platform", 5.2, 8, 2.9),
+        ledge("r8-final-platform", 5.2, 8, 2.8),
       ],
       spikes: [],
       springs: [],
@@ -331,11 +331,11 @@ const RAW_ROOM_DEFS: RoomDef[] = [
       stars: [
         { id: "r8-star-main", x: -4.6, y: 1 },
         { id: "r8-star-lift", x: -2, y: 3.9 },
-        { id: "r8-star-final", x: 5.9, y: 3.9 },
+        { id: "r8-star-final", x: 5.9, y: 3.8 },
       ],
       swapAtX: [],
       spawn: { x: -6, y: 0.45 },
-      door: doorAt(6.3, 2.9),
+      door: doorAt(6.3, 2.8),
     },
   ),
   makeRoom(
@@ -393,7 +393,7 @@ const RAW_ROOM_DEFS: RoomDef[] = [
       { x: -0.6, y: 0.45 },
       { x: 2.6, y: 0.45 },
       { x: 4.4, y: 3 },
-      { x: 7.1, y: 4.3 },
+      { x: 7.1, y: 4.1 },
     ],
     {
       name: "Finale",
@@ -410,7 +410,7 @@ const RAW_ROOM_DEFS: RoomDef[] = [
           range: 1.5,
           speed: 1.4,
         },
-        ledge("r10-final-platform", 5.9, 8, 3),
+        ledge("r10-final-platform", 5.9, 8, 2.8),
       ],
       spikes: [
         { id: "r10-spikes-mid", rect: { minX: 0.2, maxX: 0.9, minY: 0, maxY: 0.5 } },
@@ -426,11 +426,11 @@ const RAW_ROOM_DEFS: RoomDef[] = [
       stars: [
         { id: "r10-star-main", x: -3.8, y: 1.2 },
         { id: "r10-star-crumble", x: -1.75, y: 1.3 },
-        { id: "r10-star-final", x: 6.3, y: 4 },
+        { id: "r10-star-final", x: 6.3, y: 3.8 },
       ],
       swapAtX: [-2.2, 2.4],
       spawn: { x: -6, y: 0.45 },
-      door: doorAt(6.5, 3),
+      door: doorAt(6.5, 2.8),
     },
   ),
 ];
