@@ -109,9 +109,12 @@ export function killBody(state: BodyState): void {
 }
 
 /** Restart a run: back at spawn with deaths/clear reset; stepCount untouched. */
-export function resetBodyForRestart(state: BodyState): void {
-  state.respawnX = SPAWN.x;
-  state.respawnY = SPAWN.y;
+export function resetBodyForRestart(
+  state: BodyState,
+  spawn: { x: number; y: number } = SPAWN,
+): void {
+  state.respawnX = spawn.x;
+  state.respawnY = spawn.y;
   resetToSpawn(state);
   state.deaths = 0;
   state.clear = false;

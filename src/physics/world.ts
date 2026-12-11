@@ -7,6 +7,7 @@ import {
   type PlatformKind,
   type SpikeDef,
   type SpringDef,
+  type StarDef,
   type WorldDef,
 } from "../rooms/hazards";
 import { killBody, stepBody, type BodyState, type RoleInput } from "./body";
@@ -54,6 +55,7 @@ export type WorldEvent =
       respawnY: number;
     }
   | { type: "crumble-fall"; platformId: string; x: number; y: number }
+  | { type: "star"; starId: string; x: number; y: number; stars: number }
   | {
       type: "cannon";
       cannonId: string;
@@ -88,6 +90,12 @@ export interface SpringState {
   cooldown: number;
 }
 
+export interface StarState {
+  def: StarDef;
+  id: string;
+  collected: boolean;
+}
+
 export interface CannonState {
   def: CannonDef;
   nextVolleyIn: number;
@@ -101,6 +109,7 @@ export interface WorldCounters {
   cannonVolleys: number;
   checkpointActivations: number;
   crumbleFalls: number;
+  starPickups: number;
 }
 
 export interface WorldState {
@@ -109,6 +118,7 @@ export interface WorldState {
   platforms: PlatformState[];
   springs: SpringState[];
   cannons: CannonState[];
+  stars: StarState[];
   respawn: { x: number; y: number };
   activeCheckpointIndex: number;
   activeCheckpointId: string | null;
@@ -143,6 +153,11 @@ export function createWorldState(def: WorldDef = createRoom1WorldDef()): WorldSt
     time: 0,
     platforms: def.platforms.map(freshPlatform),
     springs: def.springs.map((springDef) => ({ def: springDef, cooldown: 0 })),
+    stars: (def.stars ?? []).map((starDef) => ({
+      def: starDef,
+      id: starDef.id,
+      collected: false,
+    })),
     cannons: def.cannons.map((cannonDef) => ({
       def: cannonDef,
       nextVolleyIn: cannonDef.phase ?? cannonDef.period,
@@ -158,6 +173,7 @@ export function createWorldState(def: WorldDef = createRoom1WorldDef()): WorldSt
       cannonVolleys: 0,
       checkpointActivations: 0,
       crumbleFalls: 0,
+      starPickups: 0,
     },
     lastSpringVelocity: 0,
     lastSpringAt: -1,
@@ -194,6 +210,7 @@ export function resetWorldState(world: WorldState, body?: BodyState): void {
     platform.fallenDistance = 0;
   }
   for (const spring of world.springs) spring.cooldown = 0;
+  for (const star of world.stars ?? []) star.collected = false;
   for (const cannon of world.cannons) {
     cannon.nextVolleyIn = cannon.def.phase ?? cannon.def.period;
     cannon.volleys = 0;
@@ -208,6 +225,7 @@ export function resetWorldState(world: WorldState, body?: BodyState): void {
     cannonVolleys: 0,
     checkpointActivations: 0,
     crumbleFalls: 0,
+    starPickups: 0,
   };
   world.lastSpringVelocity = 0;
   world.lastSpringAt = -1;
@@ -414,6 +432,28 @@ export function stepWorld(
       break;
     }
 
+    // Stars: touch collects exactly once; stays collected after death
+    // within a run (only resetWorldState restores it).
+    for (const star of world.stars ?? []) {
+      if (star.collected) continue;
+      const rect: Rect = {
+        minX: star.def.x - 0.35,
+        maxX: star.def.x + 0.35,
+        minY: star.def.y - 0.35,
+        maxY: star.def.y + 0.35,
+      };
+      if (!bodyOverlaps(body, rect, 0, 0)) continue;
+      star.collected = true;
+      world.counters.starPickups++;
+      emit(world, events, {
+        type: "star",
+        starId: star.def.id,
+        x: star.def.x,
+        y: star.def.y,
+        stars: world.counters.starPickups,
+      });
+    }
+
     // Spikes: a forgiving shrunk hitbox; touching them splats instantly.
     for (const spike of world.def.spikes) {
       if (!bodyOverlaps(body, spike.rect, 0.08, 0.1)) continue;
@@ -542,6 +582,15 @@ export interface WorldSnapshot {
     respawnY: number;
   })[];
   cannons: (CannonDef & { volleys: number; nextVolleyIn: number })[];
+  stars: (StarDef & { collected: boolean; active: boolean })[];
+  starsCollected: number;
+  collectedStars: number;
+  starPickups: number;
+  starCount: number;
+  starsTotal: number;
+  swapAtX: number[];
+  swapTriggers: number[];
+  door: Rect & { x: number; y: number; width: number; height: number };
   springEvents: number;
   springCount: number;
   spikeDeaths: number;
@@ -642,6 +691,25 @@ export function worldSnapshot(world: WorldState): WorldSnapshot {
       volleys: cannon.volleys,
       nextVolleyIn: cannon.nextVolleyIn,
     })),
+    stars: (world.stars ?? []).map((star) => ({
+      ...star.def,
+      collected: star.collected,
+      active: !star.collected,
+    })),
+    starsCollected: world.counters.starPickups,
+    collectedStars: world.counters.starPickups,
+    starPickups: world.counters.starPickups,
+    starCount: (world.stars ?? []).length,
+    starsTotal: (world.stars ?? []).length,
+    swapAtX: [...(world.def.swapAtX ?? [])],
+    swapTriggers: [...(world.def.swapAtX ?? [])],
+    door: {
+      ...world.def.door,
+      x: (world.def.door.minX + world.def.door.maxX) / 2,
+      y: (world.def.door.minY + world.def.door.maxY) / 2,
+      width: world.def.door.maxX - world.def.door.minX,
+      height: world.def.door.maxY - world.def.door.minY,
+    },
     springEvents: world.counters.springEvents,
     springCount: world.counters.springEvents,
     spikeDeaths: world.counters.spikeDeaths,

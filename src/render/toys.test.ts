@@ -29,6 +29,9 @@ describe("toys visual", () => {
     expect(names).toContain("checkpoint-checkpoint-right");
     expect(names).toContain("cannon-cannon-right");
     expect(names).toContain("confetti-pool");
+    for (const star of world.def.stars) {
+      expect(names).toContain(`star-${star.id}`);
+    }
   });
 
   it("syncs the mover mesh to the moving rect", () => {
@@ -93,6 +96,24 @@ describe("toys visual", () => {
     stepWorld(world, body, idle, DT);
     updateToysVisual(toys, world, DT);
     expect(flag.material.color.getHex()).not.toBe(inactive);
+  });
+
+  it("hides a star mesh after collection and leaves the others live", () => {
+    const world = createWorldState(createRoom1WorldDef());
+    const body = createBodyState();
+    const toys = createToysVisual(world);
+    expect(toys.starGroups.size).toBe(3);
+    for (const group of toys.starGroups.values()) expect(group.visible).toBe(true);
+
+    body.x = 4;
+    body.y = TUNING.BODY_HALF_H;
+    const events = stepWorld(world, body, idle, DT);
+    for (const event of events) toys.handleEvent(event);
+    updateToysVisual(toys, world, DT);
+
+    expect(toys.starGroups.get("r1-star-ground")?.visible).toBe(false);
+    expect(toys.starGroups.get("r1-star-gap")?.visible).toBe(true);
+    expect(toys.starGroups.get("r1-star-elevated")?.visible).toBe(true);
   });
 
   it("drops the crumble mesh with the falling platform", () => {

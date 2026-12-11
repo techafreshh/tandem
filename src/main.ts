@@ -32,8 +32,9 @@ import {
 } from "./physics/world";
 import { updateBlobVisual } from "./render/blob";
 import { updateCarnivalBackground } from "./render/carnival";
-import { createScene } from "./render/scene";
-import { updateToysVisual } from "./render/toys";
+import { ROOM_DEFS, worldDefForRoom, type RoomDef } from "./rooms/roomDefs";
+import { createDoorVisual, createScene, disposeGroup } from "./render/scene";
+import { createToysVisual, updateToysVisual, type ToysVisual } from "./render/toys";
 import { createSaveStore, type SaveV1 } from "./save/save";
 import { mountHud } from "./ui/hud";
 import { mountLobby } from "./ui/lobby";
@@ -73,6 +74,13 @@ declare global {
         currentRoomIndex: number;
         roomIndex: number;
         roomNumber: number;
+        roomName: string;
+        parSeconds: number;
+        botWaypoints: { x: number; y: number }[];
+        swapAtX: number[];
+        swapTriggers: number[];
+        starList: WorldSnapshot["stars"];
+        collectibles: WorldSnapshot["stars"];
         runTime: number;
         stars: number;
         audioMuted: boolean;
@@ -89,7 +97,7 @@ declare global {
         save: SaveV1;
         savedStars: number[];
         bestTimes: (number | null)[];
-      } & WorldSnapshot;
+      } & Omit<WorldSnapshot, "stars">;
       getRenderState: () => {
         blobScaleX: number;
         blobScaleY: number;
@@ -113,6 +121,7 @@ declare global {
       getSprings: () => WorldSnapshot["springs"];
       getCheckpoints: () => WorldSnapshot["checkpoints"];
       getCannons: () => WorldSnapshot["cannons"];
+      getStars: () => WorldSnapshot["stars"];
       getSave: () => SaveV1;
       getAudioState: () => AudioSnapshot;
       openMap: () => void;
@@ -128,10 +137,20 @@ declare global {
 // --- Boot + main loop ------------------------------------------------------
 
 const state: BodyState = createBodyState();
-const world = createWorldState();
+let world = createWorldState(worldDefForRoom(ROOM_DEFS[0]));
 
-const { canvas, renderer, scene, camera, blob, carnival, toys } =
-  createScene(world);
+const {
+  canvas,
+  renderer,
+  scene,
+  camera,
+  blob,
+  carnival,
+  toys: initialToys,
+  door: initialDoor,
+} = createScene(world);
+let toys: ToysVisual = initialToys;
+let doorGroup: ReturnType<typeof createDoorVisual> = initialDoor;
 
 const keyboard = createKeyboardState();
 const assignments = createRoleAssignments();
@@ -212,16 +231,36 @@ function openMap(): void {
   campaignMap.show(saveStore.get());
 }
 
+function currentRoom(): RoomDef {
+  return ROOM_DEFS[currentRoomIndex] ?? ROOM_DEFS[0];
+}
+
+/** Swap the def-dependent visuals (toys + door) for the given room. */
+function loadRoomWorld(roomIndex: number): void {
+  const room = ROOM_DEFS[roomIndex];
+  if (!room) return;
+  world = createWorldState(worldDefForRoom(room));
+  disposeGroup(toys.group);
+  scene.remove(toys.group);
+  disposeGroup(doorGroup);
+  scene.remove(doorGroup);
+  toys = createToysVisual(world);
+  scene.add(toys.group);
+  doorGroup = createDoorVisual(world.def.door);
+  scene.add(doorGroup);
+}
+
 function startRoom(roomIndex: number): void {
   if (!isRoomUnlocked(saveStore.get(), roomIndex)) return;
   currentRoomIndex = roomIndex;
   campaignMap.hide();
+  loadRoomWorld(roomIndex);
   resetRun();
 }
 
 function resetRun(): void {
   resetWorldState(world, state);
-  resetBodyForRestart(state);
+  resetBodyForRestart(state, world.def.spawn);
   runTimeSeconds = 0;
   starsCollected = 0;
   accumulator = 0;
@@ -234,6 +273,7 @@ function resetRun(): void {
     deaths: state.deaths,
     timeSeconds: runTimeSeconds,
     stars: starsCollected,
+    roomName: currentRoom().name,
   });
 }
 
@@ -320,6 +360,13 @@ window.__tandem = {
     currentRoomIndex,
     roomIndex: currentRoomIndex,
     roomNumber: currentRoomIndex + 1,
+    roomName: currentRoom().name,
+    parSeconds: currentRoom().parSeconds,
+    botWaypoints: currentRoom().botWaypoints.map((point) => ({ ...point })),
+    swapAtX: [...currentRoom().swapAtX],
+    swapTriggers: [...currentRoom().swapAtX],
+    starList: snapshot.stars,
+    collectibles: snapshot.stars,
     runTime: runTimeSeconds,
     stars: starsCollected,
     audioMuted: audioState.muted,
@@ -360,6 +407,7 @@ window.__tandem = {
   getSprings: () => worldSnapshot(world).springs,
   getCheckpoints: () => worldSnapshot(world).checkpoints,
   getCannons: () => worldSnapshot(world).cannons,
+  getStars: () => worldSnapshot(world).stars,
   getSave: () => saveStore.get(),
   getAudioState: () => audio.getState(),
   toggleMute: () => audio.toggleMute(),
@@ -397,6 +445,7 @@ function animate(now: number): void {
       for (const event of events) {
         toys.handleEvent(event);
         audio.handleWorldEvent(event);
+        if (event.type === "star") starsCollected = event.stars;
       }
       accumulator -= TUNING.SIM_DT;
     }
@@ -433,6 +482,7 @@ function animate(now: number): void {
     deaths: state.deaths,
     timeSeconds: runTimeSeconds,
     stars: starsCollected,
+    roomName: currentRoom().name,
   });
 
   renderer.render(scene, camera);

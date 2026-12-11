@@ -732,6 +732,9 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
       case "checkpoint":
         playPop();
         break;
+      case "star":
+        playDing();
+        break;
       case "crumble-fall":
         playPop();
         break;

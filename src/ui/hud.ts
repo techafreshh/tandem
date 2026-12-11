@@ -30,6 +30,8 @@ export interface HudSnapshot {
   deaths: number;
   timeSeconds: number;
   stars: number;
+  /** Display name of the loaded room; rendered when provided. */
+  roomName?: string;
 }
 
 export interface Hud {
@@ -51,12 +53,16 @@ export function mountHud(): Hud {
   const deathsElement = requiredElement("hud-deaths");
   const timeElement = requiredElement("hud-time");
   const starsElement = requiredElement("hud-stars");
+  const roomNameElement = document.getElementById("hud-room-name");
 
   const hud: Hud = {
-    update({ deaths, timeSeconds, stars }: HudSnapshot) {
+    update({ deaths, timeSeconds, stars, roomName }: HudSnapshot) {
       setTextIfChanged(deathsElement, deathsText(deaths));
       setTextIfChanged(timeElement, timeText(timeSeconds));
       setTextIfChanged(starsElement, starsText(stars));
+      if (roomName !== undefined && roomNameElement) {
+        setTextIfChanged(roomNameElement, roomName);
+      }
     },
   };
 

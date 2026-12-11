@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { TUNING } from "../config/tuning";
+import { TUNING, type Rect } from "../config/tuning";
 import { createWorldState, type WorldState } from "../physics/world";
 import { createBlob, type BlobVisual } from "./blob";
 import { createCarnivalBackground, type CarnivalBackground } from "./carnival";
@@ -14,6 +14,7 @@ export interface GameScene {
   carnival: CarnivalBackground;
   world: WorldState;
   toys: ToysVisual;
+  door: THREE.Group;
 }
 
 /** Frames the full room width; height follows the viewport aspect. */
@@ -30,6 +31,51 @@ export function fitCamera(
   camera.top = TUNING.VIEW_CENTER_Y + halfHeight;
   camera.bottom = TUNING.VIEW_CENTER_Y - halfHeight;
   camera.updateProjectionMatrix();
+}
+
+/** Dispose geometries/materials below a group being replaced on a room switch. */
+export function disposeGroup(group: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  group.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (mesh.geometry) geometries.add(mesh.geometry);
+    const material = mesh.material;
+    if (Array.isArray(material)) {
+      for (const entry of material) materials.add(entry);
+    } else if (material) {
+      materials.add(material);
+    }
+  });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
+}
+
+/** Door frame for a room's door rect; rebuilt when the loaded room changes. */
+export function createDoorVisual(doorRect: Rect): THREE.Group {
+  const doorGroup = new THREE.Group();
+  doorGroup.name = "door";
+  const doorWidth = doorRect.maxX - doorRect.minX;
+  const doorHeight = doorRect.maxY - doorRect.minY;
+  const doorCenterX = (doorRect.minX + doorRect.maxX) / 2;
+  const doorCenterY = (doorRect.minY + doorRect.maxY) / 2;
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(doorWidth, doorHeight, 0.6),
+    new THREE.MeshBasicMaterial({ color: 0x29b6f6 }),
+  );
+  frame.position.set(doorCenterX, doorCenterY, 0);
+  const panel = new THREE.Mesh(
+    new THREE.BoxGeometry(doorWidth - 0.3, doorHeight - 0.3, 0.2),
+    new THREE.MeshBasicMaterial({ color: 0x81d4fa }),
+  );
+  panel.position.set(doorCenterX, doorCenterY, 0.4);
+  const knob = new THREE.Mesh(
+    new THREE.CircleGeometry(0.09, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffc107 }),
+  );
+  knob.position.set(doorCenterX + doorWidth / 2 - 0.25, doorCenterY - 0.1, 0.55);
+  doorGroup.add(frame, panel, knob);
+  return doorGroup;
 }
 
 export function createScene(worldState?: WorldState): GameScene {
@@ -62,33 +108,12 @@ export function createScene(worldState?: WorldState): GameScene {
   const toys = createToysVisual(world);
   scene.add(toys.group);
 
-  const doorRect = world.def.door;
-  const doorGroup = new THREE.Group();
-  const doorWidth = doorRect.maxX - doorRect.minX;
-  const doorHeight = doorRect.maxY - doorRect.minY;
-  const doorCenterX = (doorRect.minX + doorRect.maxX) / 2;
-  const doorCenterY = (doorRect.minY + doorRect.maxY) / 2;
-  const frame = new THREE.Mesh(
-    new THREE.BoxGeometry(doorWidth, doorHeight, 0.6),
-    new THREE.MeshBasicMaterial({ color: 0x29b6f6 }),
-  );
-  frame.position.set(doorCenterX, doorCenterY, 0);
-  const panel = new THREE.Mesh(
-    new THREE.BoxGeometry(doorWidth - 0.3, doorHeight - 0.3, 0.2),
-    new THREE.MeshBasicMaterial({ color: 0x81d4fa }),
-  );
-  panel.position.set(doorCenterX, doorCenterY, 0.4);
-  const knob = new THREE.Mesh(
-    new THREE.CircleGeometry(0.09, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffc107 }),
-  );
-  knob.position.set(doorCenterX + 0.35, doorCenterY - 0.1, 0.55);
-  doorGroup.add(frame, panel, knob);
+  const doorGroup = createDoorVisual(world.def.door);
   scene.add(doorGroup);
 
   const blob = createBlob();
   blob.group.position.set(world.def.spawn.x, world.def.spawn.y, 1);
   scene.add(blob.group);
 
-  return { canvas, renderer, scene, camera, blob, carnival, world, toys };
+  return { canvas, renderer, scene, camera, blob, carnival, world, toys, door: doorGroup };
 }

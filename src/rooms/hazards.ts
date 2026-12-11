@@ -48,6 +48,13 @@ export interface CheckpointDef {
   respawn: { x: number; y: number };
 }
 
+export interface StarDef {
+  id: string;
+  /** Star centre in world units; collection tests a 0.7x0.7 rect here. */
+  x: number;
+  y: number;
+}
+
 export interface CannonDef {
   id: string;
   x: number;
@@ -67,6 +74,9 @@ export interface WorldDef {
   springs: SpringDef[];
   checkpoints: CheckpointDef[];
   cannons: CannonDef[];
+  stars: StarDef[];
+  /** X positions triggering a role swap (rooms 7/9/10; data only until #11). */
+  swapAtX: number[];
   spawn: { x: number; y: number };
   door: Rect;
 }
@@ -133,6 +143,12 @@ export function createRoom1WorldDef(): WorldDef {
         count: 26,
       },
     ],
+    stars: [
+      { id: "r1-star-gap", x: 1.5, y: 1.4 },
+      { id: "r1-star-ground", x: 4, y: 1 },
+      { id: "r1-star-elevated", x: 4.45, y: 3.4 },
+    ],
+    swapAtX: [],
     spawn: { x: SPAWN.x, y: SPAWN.y },
     door: { ...DOOR_RECT },
   };
