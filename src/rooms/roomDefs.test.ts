@@ -1,0 +1,197 @@
+import { describe, expect, it } from "vitest";
+import { createWorldState, worldSnapshot } from "../physics/world";
+import { CAMPAIGN_ROOMS, ROOM_DEFS, worldDefForRoom } from "./roomDefs";
+
+const EXPECTED_NAMES = [
+  "Meet your hands",
+  "Trust fall",
+  "Springs",
+  "The long jump",
+  "Crumbles",
+  "Cannon alley",
+  "SWAP!",
+  "Escalator",
+  "The gauntlet",
+  "Finale",
+];
+
+function pointInRect(x: number, y: number, rect: (typeof ROOM_DEFS)[number]["door"]): boolean {
+  return x >= rect.minX && x <= rect.maxX && y >= rect.minY && y <= rect.maxY;
+}
+
+/** Gaps between consecutive ground-level (top y=0) static platforms. */
+function groundGaps(room: (typeof ROOM_DEFS)[number]): number[] {
+  const tops = room.platforms
+    .filter((platform) => platform.kind === "static" && platform.rect.maxY === 0)
+    .map((platform) => platform.rect)
+    .sort((a, b) => a.minX - b.minX);
+  const gaps: number[] = [];
+  for (let i = 1; i < tops.length; i++) {
+    gaps.push(tops[i].minX - tops[i - 1].maxX);
+  }
+  return gaps;
+}
+
+describe("ROOM_DEFS data contract (issue #10)", () => {
+  it("holds exactly the 10 PRD rooms in order, aliased by CAMPAIGN_ROOMS", () => {
+    expect(ROOM_DEFS).toHaveLength(10);
+    expect(CAMPAIGN_ROOMS).toBe(ROOM_DEFS);
+    expect(ROOM_DEFS.map((room) => room.index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(ROOM_DEFS.map((room) => room.roomNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(ROOM_DEFS.map((room) => room.name)).toEqual(EXPECTED_NAMES);
+  });
+
+  it("has exactly 3 stars per room, 30 in total, with unique ids", () => {
+    const allIds = ROOM_DEFS.flatMap((room) => room.stars.map((star) => star.id));
+    expect(allIds).toHaveLength(30);
+    expect(new Set(allIds).size).toBe(30);
+    for (const room of ROOM_DEFS) expect(room.stars).toHaveLength(3);
+  });
+
+  it("gives every room a real door, par in [30, 60], and bot waypoints to the door", () => {
+    for (const room of ROOM_DEFS) {
+      expect(Number.isFinite(room.door.minX)).toBe(true);
+      expect(room.door.maxX - room.door.minX).toBeCloseTo(1.2, 5);
+      expect(room.door.maxY - room.door.minY).toBeCloseTo(2.6, 5);
+      expect(room.door.minX).toBeGreaterThanOrEqual(-8);
+      expect(room.door.maxX).toBeLessThanOrEqual(8);
+
+      expect(room.parSeconds).toBeGreaterThanOrEqual(30);
+      expect(room.parSeconds).toBeLessThanOrEqual(60);
+
+      expect(room.botWaypoints.length).toBeGreaterThanOrEqual(3);
+      for (const point of room.botWaypoints) {
+        expect(Number.isFinite(point.x)).toBe(true);
+        expect(Number.isFinite(point.y)).toBe(true);
+      }
+      for (let i = 1; i < room.botWaypoints.length; i++) {
+        expect(room.botWaypoints[i].x).toBeGreaterThan(room.botWaypoints[i - 1].x);
+      }
+      const last = room.botWaypoints[room.botWaypoints.length - 1];
+      expect(pointInRect(last.x, last.y, room.door)).toBe(true);
+    }
+  });
+
+  it("spawns every room on ground at the shipped spawn", () => {
+    for (const room of ROOM_DEFS) {
+      expect(room.spawn.x).toBeCloseTo(-6, 5);
+      const under = room.platforms.find(
+        (platform) =>
+          room.spawn.x >= platform.rect.minX &&
+          room.spawn.x <= platform.rect.maxX &&
+          Math.abs(platform.rect.maxY - (room.spawn.y - 0.45)) < 0.01,
+      );
+      expect(under, `${room.name} spawn ground`).toBeDefined();
+      // No star sits inside the spawn body: a fresh room starts at 0/3.
+      for (const star of room.stars) {
+        const overlapsSpawn =
+          Math.abs(star.x - room.spawn.x) < 0.8 &&
+          Math.abs(star.y - room.spawn.y) < 0.8;
+        expect(overlapsSpawn, `${star.id} overlaps spawn`).toBe(false);
+      }
+    }
+  });
+
+  it("keeps checkpoints to at most 1 per room, exactly 1 in The gauntlet", () => {
+    for (const room of ROOM_DEFS) expect(room.checkpoints.length).toBeLessThanOrEqual(1);
+    expect(ROOM_DEFS[8].checkpoints).toHaveLength(1);
+  });
+
+  it("puts swap triggers only in rooms 7, 9, and 10 (#11 consumes them)", () => {
+    const counts = ROOM_DEFS.map((room) => room.swapAtX.length);
+    expect(counts[0]).toBe(0);
+    expect(counts[1]).toBe(0);
+    expect(counts[2]).toBe(0);
+    expect(counts[3]).toBe(0);
+    expect(counts[4]).toBe(0);
+    expect(counts[5]).toBe(0);
+    expect(counts[6]).toBeGreaterThanOrEqual(1);
+    expect(counts[7]).toBe(0);
+    expect(counts[8]).toBeGreaterThanOrEqual(1);
+    expect(counts[9]).toBeGreaterThanOrEqual(2);
+    for (const room of ROOM_DEFS) {
+      expect(room.swapTriggers).toBe(room.swapAtX);
+      for (const x of room.swapAtX) {
+        expect(Number.isFinite(x)).toBe(true);
+        expect(x).toBeGreaterThanOrEqual(-8);
+        expect(x).toBeLessThanOrEqual(8);
+      }
+    }
+  });
+
+  it("meets each room's signature minimums from the PRD table", () => {
+    const kinds = (index: number) => ROOM_DEFS[index].platforms.map((p) => p.kind);
+
+    // 2 Trust fall: descending ledges after spawn (a raised platform exists).
+    expect(ROOM_DEFS[1].platforms.some((p) => p.rect.maxY > 0)).toBe(true);
+    // 3 Springs: at least two springs.
+    expect(ROOM_DEFS[2].springs.length).toBeGreaterThanOrEqual(2);
+    // 4 The long jump: one ground gap of at least 4 tiles.
+    expect(Math.max(...groundGaps(ROOM_DEFS[3]))).toBeGreaterThanOrEqual(4);
+    // 5 Crumbles: at least three crumbling platforms.
+    expect(kinds(4).filter((kind) => kind === "crumbling")).toHaveLength(3);
+    // 6 Cannon alley: at least two cannons.
+    expect(ROOM_DEFS[5].cannons.length).toBeGreaterThanOrEqual(2);
+    // 7 SWAP!: a ground-level gap and a spring.
+    expect(Math.max(...groundGaps(ROOM_DEFS[6]))).toBeGreaterThan(0);
+    expect(ROOM_DEFS[6].springs.length).toBeGreaterThanOrEqual(1);
+    // 8 Escalator: at least two movers, at least one vertical.
+    const movers = ROOM_DEFS[7].platforms.filter((p) => p.kind === "moving");
+    expect(movers.length).toBeGreaterThanOrEqual(2);
+    expect(movers.some((p) => p.axis === "y")).toBe(true);
+    // 9 The gauntlet: every toy kind combined.
+    expect(kinds(8)).toContain("crumbling");
+    expect(kinds(8)).toContain("moving");
+    expect(ROOM_DEFS[8].springs.length).toBeGreaterThanOrEqual(1);
+    expect(ROOM_DEFS[8].spikes.length).toBeGreaterThanOrEqual(1);
+    expect(ROOM_DEFS[8].cannons.length).toBeGreaterThanOrEqual(1);
+    // 10 Finale: crumbling + moving + spring + cannons, two swaps.
+    expect(kinds(9)).toContain("crumbling");
+    expect(kinds(9)).toContain("moving");
+    expect(ROOM_DEFS[9].springs.length).toBeGreaterThanOrEqual(1);
+    expect(ROOM_DEFS[9].cannons.length).toBeGreaterThanOrEqual(2);
+    expect(ROOM_DEFS[9].swapAtX).toHaveLength(2);
+  });
+
+  it("never places a star centre inside a platform or spike rect", () => {
+    for (const room of ROOM_DEFS) {
+      for (const star of room.stars) {
+        expect(star.x).toBeGreaterThanOrEqual(-8);
+        expect(star.x).toBeLessThanOrEqual(8);
+        expect(star.y).toBeGreaterThanOrEqual(0);
+        for (const platform of room.platforms) {
+          expect(pointInRect(star.x, star.y, platform.rect), `${star.id} in ${platform.id}`).toBe(false);
+        }
+        for (const spike of room.spikes) {
+          expect(pointInRect(star.x, star.y, spike.rect), `${star.id} in ${spike.id}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("round-trips through worldDefForRoom and loads into a world state", () => {
+    for (const room of ROOM_DEFS) {
+      const def = worldDefForRoom(room);
+      expect(def.name).toBe(room.name);
+      expect(def.platforms).toBe(room.platforms);
+      expect(def.spikes).toBe(room.spikes);
+      expect(def.springs).toBe(room.springs);
+      expect(def.checkpoints).toBe(room.checkpoints);
+      expect(def.cannons).toBe(room.cannons);
+      expect(def.stars).toBe(room.stars);
+      expect(def.swapAtX).toBe(room.swapAtX);
+      expect(def.spawn).toBe(room.spawn);
+      expect(def.door).toBe(room.door);
+      expect("parSeconds" in def).toBe(false);
+      expect("botWaypoints" in def).toBe(false);
+
+      const world = createWorldState(def);
+      const snapshot = worldSnapshot(world);
+      expect(snapshot.name).toBe(room.name);
+      expect(snapshot.stars).toHaveLength(3);
+      expect(snapshot.starsTotal).toBe(3);
+      expect(snapshot.swapAtX).toEqual(room.swapAtX);
+      expect(snapshot.door.x).toBeCloseTo((room.door.minX + room.door.maxX) / 2, 5);
+    }
+  });
+});

@@ -231,6 +231,56 @@ describe("cannons", () => {
   });
 });
 
+describe("stars", () => {
+  it("collects exactly once: one event, counter +1, no re-fire, reset restores", () => {
+    const { world, body } = setup();
+    body.x = 4;
+    body.y = TUNING.BODY_HALF_H;
+    const events = stepWorld(world, body, idle, DT);
+    expect(events.filter((event) => event.type === "star")).toEqual([
+      expect.objectContaining({ type: "star", starId: "r1-star-ground", stars: 1 }),
+    ]);
+    expect(world.counters.starPickups).toBe(1);
+    const snapshot = worldSnapshot(world);
+    expect(snapshot.starsCollected).toBe(1);
+    expect(snapshot.starPickups).toBe(1);
+    expect(snapshot.stars.find((star) => star.id === "r1-star-ground")).toEqual(
+      expect.objectContaining({ collected: true, active: false }),
+    );
+    expect(snapshot.stars.filter((star) => star.collected)).toHaveLength(1);
+
+    const again = stepN(world, body, 30);
+    expect(again.filter((event) => event.type === "star")).toHaveLength(0);
+    expect(world.counters.starPickups).toBe(1);
+
+    resetWorldState(world, body);
+    expect(world.counters.starPickups).toBe(0);
+    expect(worldSnapshot(world).starsCollected).toBe(0);
+    expect(world.stars.every((star) => !star.collected)).toBe(true);
+
+    body.x = 4;
+    body.y = TUNING.BODY_HALF_H;
+    const recollected = stepWorld(world, body, idle, DT);
+    expect(recollected.filter((event) => event.type === "star")).toHaveLength(1);
+    expect(world.counters.starPickups).toBe(1);
+  });
+
+  it("stays collected after a death within the run", () => {
+    const { world, body } = setup();
+    body.x = 4;
+    body.y = TUNING.BODY_HALF_H;
+    stepWorld(world, body, idle, DT);
+    expect(world.counters.starPickups).toBe(1);
+
+    body.x = -7.3;
+    body.y = TUNING.BODY_HALF_H;
+    stepWorld(world, body, idle, DT);
+    expect(body.deaths).toBe(1);
+    expect(world.counters.starPickups).toBe(1);
+    expect(world.stars.find((star) => star.id === "r1-star-ground")?.collected).toBe(true);
+  });
+});
+
 describe("world snapshot + door", () => {
   it("exposes every toy kind for black-box observers", () => {
     const { world } = setup();
@@ -245,6 +295,9 @@ describe("world snapshot + door", () => {
     expect(snapshot.movingPlatforms).toHaveLength(1);
     expect(snapshot.crumbles).toHaveLength(1);
     expect(snapshot.respawnX).toBeCloseTo(-6, 5);
+    expect(snapshot.stars).toHaveLength(3);
+    expect(snapshot.starsCollected).toBe(0);
+    expect(snapshot.swapAtX).toEqual([]);
   });
 
   it("still clears at the door", () => {
