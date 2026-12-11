@@ -741,6 +741,10 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
       case "cannon":
         playConfettiHiss();
         break;
+      case "swap":
+        playPop();
+        bark("SWAP!");
+        break;
       case "splat":
       case "respawn":
         break;

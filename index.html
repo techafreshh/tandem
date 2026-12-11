@@ -108,6 +108,37 @@
       #solo-both[hidden] {
         display: none;
       }
+      #swap-banner {
+        top: 32%;
+        left: 0;
+        right: 0;
+        font-size: clamp(56px, 12vw, 110px);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #ff2e88;
+        text-shadow: 4px 4px 0 #26221c;
+        z-index: 8;
+      }
+      #swap-banner[hidden] {
+        display: none;
+      }
+      #swap-banner.swap-banner-show {
+        animation: swap-pop 0.45s ease-out both;
+      }
+      @keyframes swap-pop {
+        0% {
+          transform: scale(0.5);
+          opacity: 1;
+        }
+        60% {
+          transform: scale(1.15);
+          opacity: 1;
+        }
+        100% {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
       #hud-stats {
         top: 16px;
         left: 16px;
@@ -302,6 +333,7 @@
       <input id="audio-volume" type="range" min="0" max="100" value="80" />
     </div>
     <div id="solo-both" class="overlay" hidden>SOLO BOTH ROLES</div>
+    <div id="swap-banner" class="overlay swap-banner" hidden>SWAP!</div>
     <div id="hud-steer" class="overlay hud">BOT = STEER</div>
     <div id="hud-hop" class="overlay hud">BOT = HOP</div>
     <div id="hint" class="overlay">A/D STEER · SPACE JUMP</div>

@@ -1,3 +1,5 @@
+import { TUNING } from "../config/tuning";
+
 export const ROOM_STAR_TOTAL = 3;
 
 /** Floor to tenths as `m:ss.s` (minutes unpadded, seconds zero-padded). */
@@ -32,14 +34,20 @@ export interface HudSnapshot {
   stars: number;
   /** Display name of the loaded room; rendered when provided. */
   roomName?: string;
+  /** Owner labels for the STEER/HOP role readouts; rendered when provided. */
+  steerLabel?: string;
+  hopLabel?: string;
 }
 
 export interface Hud {
   update: (snapshot: HudSnapshot) => void;
+  showSwapBanner: () => void;
+  hideSwapBanner: () => void;
+  isSwapBannerVisible: () => boolean;
 }
 
-function requiredElement(id: string): HTMLElement {
-  const element = document.getElementById(id);
+function requiredElement(doc: Document, id: string): HTMLElement {
+  const element = doc.getElementById(id);
   if (!element) throw new Error(`hud element missing: #${id}`);
   return element;
 }
@@ -48,21 +56,56 @@ function setTextIfChanged(element: HTMLElement, text: string): void {
   if (element.textContent !== text) element.textContent = text;
 }
 
-/** Wires the in-room HUD stats (deaths / timer / stars). */
-export function mountHud(): Hud {
-  const deathsElement = requiredElement("hud-deaths");
-  const timeElement = requiredElement("hud-time");
-  const starsElement = requiredElement("hud-stars");
-  const roomNameElement = document.getElementById("hud-room-name");
+/** Wires the in-room HUD stats (deaths / timer / stars) + swap banner. */
+export function mountHud(doc: Document = document): Hud {
+  const deathsElement = requiredElement(doc, "hud-deaths");
+  const timeElement = requiredElement(doc, "hud-time");
+  const starsElement = requiredElement(doc, "hud-stars");
+  const roomNameElement = doc.getElementById("hud-room-name");
+  const steerElement = doc.getElementById("hud-steer");
+  const hopElement = doc.getElementById("hud-hop");
+  const swapBanner = requiredElement(doc, "swap-banner");
+
+  let swapTimer: ReturnType<typeof setTimeout> | null = null;
+  let swapVisible = false;
 
   const hud: Hud = {
-    update({ deaths, timeSeconds, stars, roomName }: HudSnapshot) {
+    update({ deaths, timeSeconds, stars, roomName, steerLabel, hopLabel }: HudSnapshot) {
       setTextIfChanged(deathsElement, deathsText(deaths));
       setTextIfChanged(timeElement, timeText(timeSeconds));
       setTextIfChanged(starsElement, starsText(stars));
       if (roomName !== undefined && roomNameElement) {
         setTextIfChanged(roomNameElement, roomName);
       }
+      if (steerLabel !== undefined && steerElement) {
+        setTextIfChanged(steerElement, steerLabel);
+      }
+      if (hopLabel !== undefined && hopElement) {
+        setTextIfChanged(hopElement, hopLabel);
+      }
+    },
+    showSwapBanner() {
+      swapBanner.textContent = "SWAP!";
+      swapBanner.removeAttribute("hidden");
+      // Restart the pop animation on re-show.
+      swapBanner.classList.remove("swap-banner-show");
+      void swapBanner.offsetWidth;
+      swapBanner.classList.add("swap-banner-show");
+      if (swapTimer !== null) clearTimeout(swapTimer);
+      swapVisible = true;
+      swapTimer = setTimeout(() => hud.hideSwapBanner(), TUNING.SWAP_BANNER_TIME * 1000);
+    },
+    hideSwapBanner() {
+      if (swapTimer !== null) {
+        clearTimeout(swapTimer);
+        swapTimer = null;
+      }
+      swapVisible = false;
+      swapBanner.setAttribute("hidden", "");
+      swapBanner.classList.remove("swap-banner-show");
+    },
+    isSwapBannerVisible() {
+      return swapVisible;
     },
   };
 

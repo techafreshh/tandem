@@ -4,7 +4,7 @@ import type { Rect } from "../config/tuning";
 /**
  * The 10 campaign rooms as data (PRD §7.4, issue #10): one flat `RoomDef`
  * per room — the `WorldDef` geometry plus campaign metadata (`index`,
- * `parSeconds`, `botWaypoints`). Later slices (swap #11, bot #12, verify
+ * `parSeconds`, `botWaypoints`). Later slices (bot #12, verify
  * #14) consume these same entries instead of hand-coded levels. All rooms
  * fit the shipped 16-unit frame (x in [-8, 8], spawn on ground at x=-6).
  */

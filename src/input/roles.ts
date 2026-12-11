@@ -39,6 +39,15 @@ export function createRoleAssignments(): RoleAssignments {
   return { steer: { kind: "bot" }, hop: { kind: "bot" }, soloBoth: false };
 }
 
+/** Solo-both means one player owns both roles, however they got there. */
+function recomputeSoloBoth(assignments: RoleAssignments): void {
+  const { steer, hop } = assignments;
+  assignments.soloBoth =
+    steer.kind === "human" &&
+    hop.kind === "human" &&
+    steer.player === hop.player;
+}
+
 /**
  * Claims an unclaimed (bot) role for a human. Repeat claims are no-ops.
  * STEER always belongs to P1. HOP belongs to P2 unless P1 already claimed
@@ -49,21 +58,84 @@ export function claimRole(
   role: RoleId,
 ): InputSource {
   const current = assignments[role];
-  if (current.kind === "human") return current;
+  if (current.kind === "human") {
+    recomputeSoloBoth(assignments);
+    return current;
+  }
 
   if (role === "steer") {
     assignments.steer = { kind: "human", player: 1 };
-    return assignments.steer;
-  }
-
-  const steer = assignments.steer;
-  if (steer.kind === "human" && steer.player === 1) {
-    assignments.hop = { kind: "human", player: 1 };
-    assignments.soloBoth = true;
   } else {
-    assignments.hop = { kind: "human", player: 2 };
+    const steer = assignments.steer;
+    if (steer.kind === "human" && steer.player === 1) {
+      assignments.hop = { kind: "human", player: 1 };
+    } else {
+      assignments.hop = { kind: "human", player: 2 };
+    }
   }
-  return assignments.hop;
+  recomputeSoloBoth(assignments);
+  return assignments[role];
+}
+
+/** Deep-enough copy: sources are flat, except script frame arrays. */
+function cloneInputSource(source: InputSource): InputSource {
+  return source.kind === "script"
+    ? { kind: "script", frames: [...source.frames] }
+    : { ...source };
+}
+
+export function cloneRoleAssignments(
+  assignments: RoleAssignments,
+): RoleAssignments {
+  return {
+    steer: cloneInputSource(assignments.steer),
+    hop: cloneInputSource(assignments.hop),
+    soloBoth: assignments.soloBoth,
+  };
+}
+
+/**
+ * Claims a role and snapshots `baseline` (the restart owners) only when
+ * the claim actually changed that role's owner. Every keydown during play
+ * routes here, and a role that is already human is a no-op claim —
+ * refreshing the baseline then would bake post-swap owners into it.
+ */
+export function claimRoleWithBaseline(
+  assignments: RoleAssignments,
+  role: RoleId,
+  baseline: RoleAssignments,
+): RoleAssignments {
+  const before = assignments[role];
+  const beforePlayer = before.kind === "human" ? before.player : null;
+  claimRole(assignments, role);
+  const after = assignments[role];
+  const afterPlayer = after.kind === "human" ? after.player : null;
+  if (before.kind === after.kind && beforePlayer === afterPlayer) {
+    return baseline;
+  }
+  return cloneRoleAssignments(assignments);
+}
+
+/**
+ * Exchanges STEER/HOP ownership mid-run (issue #11): the InputSource objects
+ * swap roles, so who drives each role changes while the physical keymap
+ * for STEER/HOP (sampled by role in createRoleSource) stays put.
+ */
+export function swapRoleAssignments(
+  assignments: RoleAssignments,
+): RoleAssignments {
+  const steer = cloneInputSource(assignments.hop);
+  const hop = cloneInputSource(assignments.steer);
+  assignments.steer = steer;
+  assignments.hop = hop;
+  recomputeSoloBoth(assignments);
+  return assignments;
+}
+
+/** Short owner tag for HUD/state surfaces: `P1` / `P2` / `BOT` / `SCRIPT`. */
+export function sourceOwnerLabel(source: InputSource): string {
+  if (source.kind === "human") return `P${source.player}`;
+  return source.kind === "bot" ? "BOT" : "SCRIPT";
 }
 
 export interface RoleSource {

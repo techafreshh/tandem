@@ -283,6 +283,24 @@ describe("world-event mapping", () => {
     h.audio.dispose();
   });
 
+  it("swap -> pop + SWAP! bark (spoken and logged)", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent({
+      type: "swap",
+      index: 0,
+      triggerX: 0,
+      x: 0,
+      y: 0,
+      count: 1,
+    });
+    expect(h.audio.events).toContain("pop");
+    expect(h.audio.events).toContain("bark");
+    expect(h.audio.events).toContain("SWAP!");
+    expect(h.speech.spoken.map((u) => u.text)).toContain("SWAP!");
+    h.audio.dispose();
+  });
+
   it("spikes death -> splat + AGAIN! spoken", () => {
     const h = makeHarness();
     h.audio.unlock();

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { claimRole, createRoleAssignments } from "../input/roles";
+import {
+  claimRole,
+  createRoleAssignments,
+  swapRoleAssignments,
+} from "../input/roles";
 import {
   hopCabinetText,
   hudLabelText,
@@ -49,13 +53,36 @@ describe("cabinet text", () => {
 });
 
 describe("HUD labels", () => {
-  it("shows you = ROLE for claimed roles and BOT = ROLE otherwise", () => {
+  it("shows you = ROLE (Pn) for claimed roles and BOT = ROLE otherwise", () => {
     const assignments = createRoleAssignments();
     expect(hudLabelText("steer", assignments)).toBe("BOT = STEER");
     expect(hudLabelText("hop", assignments)).toBe("BOT = HOP");
     claimRole(assignments, "steer");
-    expect(hudLabelText("steer", assignments)).toBe("you = STEER");
+    expect(hudLabelText("steer", assignments)).toBe("you = STEER (P1)");
     claimRole(assignments, "hop");
-    expect(hudLabelText("hop", assignments)).toBe("you = HOP");
+    expect(hudLabelText("hop", assignments)).toBe("you = HOP (P1)");
+  });
+
+  it("after a 2P swap the labels carry the other player", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "hop");
+    claimRole(assignments, "steer");
+    expect(hudLabelText("steer", assignments)).toBe("you = STEER (P1)");
+    expect(hudLabelText("hop", assignments)).toBe("you = HOP (P2)");
+    swapRoleAssignments(assignments);
+    expect(hudLabelText("steer", assignments)).toBe("you = STEER (P2)");
+    expect(hudLabelText("hop", assignments)).toBe("you = HOP (P1)");
+    expect(steerCabinetText(assignments)).toBe("P2 — STEER");
+    expect(hopCabinetText(assignments)).toBe("P1 — HOP");
+  });
+
+  it("script sources read SCRIPT = ROLE and SCRIPT — ROLE", () => {
+    const assignments = {
+      steer: { kind: "script" as const, frames: [] },
+      hop: { kind: "bot" as const },
+      soloBoth: false,
+    };
+    expect(hudLabelText("steer", assignments)).toBe("SCRIPT = STEER");
+    expect(steerCabinetText(assignments)).toBe("SCRIPT — STEER");
   });
 });
