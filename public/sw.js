@@ -7,7 +7,7 @@
  * CACHE_VERSION whenever this file's behaviour changes.
  */
 
-const CACHE_VERSION = "tandem-shell-v1";
+const CACHE_VERSION = "tandem-shell-v2";
 const INDEX_URL = new URL("./index.html", self.location.href).href;
 
 self.addEventListener("install", (event) => {
@@ -76,8 +76,10 @@ self.addEventListener("fetch", (event) => {
       (async () => {
         try {
           const response = await fetch(request);
-          const cache = await caches.open(CACHE_VERSION);
-          await cache.put(INDEX_URL, response.clone());
+          if (response.ok) {
+            const cache = await caches.open(CACHE_VERSION);
+            await cache.put(INDEX_URL, response.clone());
+          }
           return response;
         } catch {
           const cache = await caches.open(CACHE_VERSION);
