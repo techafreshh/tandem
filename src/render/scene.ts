@@ -33,6 +33,24 @@ export function fitCamera(
   camera.updateProjectionMatrix();
 }
 
+/** Dispose geometries/materials below a group being replaced on a room switch. */
+export function disposeGroup(group: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  group.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (mesh.geometry) geometries.add(mesh.geometry);
+    const material = mesh.material;
+    if (Array.isArray(material)) {
+      for (const entry of material) materials.add(entry);
+    } else if (material) {
+      materials.add(material);
+    }
+  });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
+}
+
 /** Door frame for a room's door rect; rebuilt when the loaded room changes. */
 export function createDoorVisual(doorRect: Rect): THREE.Group {
   const doorGroup = new THREE.Group();

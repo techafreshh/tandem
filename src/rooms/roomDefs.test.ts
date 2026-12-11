@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createWorldState, worldSnapshot } from "../physics/world";
+import { TUNING } from "../config/tuning";
+import { createBodyState, type RoleInput } from "../physics/body";
+import { createWorldState, stepWorld, worldSnapshot } from "../physics/world";
 import { CAMPAIGN_ROOMS, ROOM_DEFS, worldDefForRoom } from "./roomDefs";
 
 const EXPECTED_NAMES = [
@@ -95,6 +97,26 @@ describe("ROOM_DEFS data contract (issue #10)", () => {
   it("keeps checkpoints to at most 1 per room, exactly 1 in The gauntlet", () => {
     for (const room of ROOM_DEFS) expect(room.checkpoints.length).toBeLessThanOrEqual(1);
     expect(ROOM_DEFS[8].checkpoints).toHaveLength(1);
+  });
+
+  it("never respawns a body into spikes at any checkpoint (Room 10 regression)", () => {
+    const idle: RoleInput = { axis: 0, jumpHeld: false, jumpPressed: false };
+    let exercised = 0;
+    for (const room of ROOM_DEFS) {
+      for (const checkpoint of room.checkpoints) {
+        exercised++;
+        const world = createWorldState(worldDefForRoom(room));
+        const body = createBodyState();
+        body.x = checkpoint.respawn.x;
+        body.y = checkpoint.respawn.y;
+        body.respawnX = checkpoint.respawn.x;
+        body.respawnY = checkpoint.respawn.y;
+        for (let i = 0; i < 10; i++) stepWorld(world, body, idle, TUNING.SIM_DT);
+        expect(body.deaths, `${room.name} ${checkpoint.id} respawn`).toBe(0);
+        expect(world.counters.spikeDeaths, `${room.name} ${checkpoint.id} respawn`).toBe(0);
+      }
+    }
+    expect(exercised).toBeGreaterThanOrEqual(3);
   });
 
   it("puts swap triggers only in rooms 7, 9, and 10 (#11 consumes them)", () => {

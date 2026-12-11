@@ -33,7 +33,7 @@ import {
 import { updateBlobVisual } from "./render/blob";
 import { updateCarnivalBackground } from "./render/carnival";
 import { ROOM_DEFS, worldDefForRoom, type RoomDef } from "./rooms/roomDefs";
-import { createDoorVisual, createScene } from "./render/scene";
+import { createDoorVisual, createScene, disposeGroup } from "./render/scene";
 import { createToysVisual, updateToysVisual, type ToysVisual } from "./render/toys";
 import { createSaveStore, type SaveV1 } from "./save/save";
 import { mountHud } from "./ui/hud";
@@ -240,7 +240,9 @@ function loadRoomWorld(roomIndex: number): void {
   const room = ROOM_DEFS[roomIndex];
   if (!room) return;
   world = createWorldState(worldDefForRoom(room));
+  disposeGroup(toys.group);
   scene.remove(toys.group);
+  disposeGroup(doorGroup);
   scene.remove(doorGroup);
   toys = createToysVisual(world);
   scene.add(toys.group);

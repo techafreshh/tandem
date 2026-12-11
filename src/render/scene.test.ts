@@ -1,7 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { TUNING } from "../config/tuning";
-import { fitCamera } from "./scene";
+import { disposeGroup, fitCamera } from "./scene";
+
+describe("disposeGroup", () => {
+  it("disposes each shared geometry/material exactly once", () => {
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const material = new THREE.MeshBasicMaterial();
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(geometry, material), new THREE.Mesh(geometry, material));
+    const geometryDispose = vi.spyOn(geometry, "dispose");
+    const materialDispose = vi.spyOn(material, "dispose");
+    disposeGroup(group);
+    expect(geometryDispose).toHaveBeenCalledTimes(1);
+    expect(materialDispose).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("fitCamera", () => {
   it("frames the full 16-unit room at 1280x720", () => {

@@ -390,7 +390,7 @@ const RAW_ROOM_DEFS: RoomDef[] = [
       { x: -6, y: 0.45 },
       { x: -3.8, y: 0.45 },
       { x: -1.75, y: 0.45 },
-      { x: -0.1, y: 0.45 },
+      { x: -0.6, y: 0.45 },
       { x: 2.6, y: 0.45 },
       { x: 4.4, y: 3 },
       { x: 7.1, y: 4.3 },
@@ -416,7 +416,9 @@ const RAW_ROOM_DEFS: RoomDef[] = [
         { id: "r10-spikes-mid", rect: { minX: 0.2, maxX: 0.9, minY: 0, maxY: 0.5 } },
       ],
       springs: [spring("r10-spring-main", 2.6)],
-      checkpoints: [checkpoint("r10-checkpoint-mid", -0.1)],
+      // Respawn body must clear r10-spikes-mid (x 0.2-0.9): at x=-0.6 the
+      // body's right edge is -0.15, west of the spike hitbox and shrunk edge.
+      checkpoints: [checkpoint("r10-checkpoint-mid", -0.6)],
       cannons: [
         { id: "r10-cannon-left", x: -6.9, y: 0, angle: 2.6, period: 2.4, phase: 0.6, count: 24 },
         { id: "r10-cannon-mid", x: 1.5, y: 0, angle: 1.2, period: 2.8, phase: 1.8, count: 24 },
@@ -438,9 +440,6 @@ export const ROOM_DEFS: readonly RoomDef[] = RAW_ROOM_DEFS;
 
 /** Back-compatible alias: the map and its tests consume this name. */
 export const CAMPAIGN_ROOMS: readonly RoomDef[] = ROOM_DEFS;
-
-/** Alias of `ROOM_DEFS` for generic consumers. */
-export const ROOMS: readonly RoomDef[] = ROOM_DEFS;
 
 /** The `WorldDef` fields of a room, for `createWorldState`. */
 export function worldDefForRoom(room: RoomDef): WorldDef {
