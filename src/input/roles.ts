@@ -264,3 +264,19 @@ export function combineRoleInputs(steer: RoleInput, hop: RoleInput): RoleInput {
     jumpPressed: hop.jumpPressed,
   };
 }
+
+/**
+ * Takes the jump edge out of a sampled input for one debug snapshot:
+ * returns the edge value and a copy with `jumpPressed` cleared (the
+ * source input is never mutated; an already-clear input is returned
+ * as-is). Consumers that poll faster than the 60 Hz sim step — e.g.
+ * `__tandem.getState()` at high display rates — therefore see each
+ * edge in exactly one snapshot instead of `true` until the next step.
+ */
+export function consumeJumpPressed(input: RoleInput): {
+  jumpPressed: boolean;
+  input: RoleInput;
+} {
+  if (!input.jumpPressed) return { jumpPressed: false, input };
+  return { jumpPressed: true, input: { ...input, jumpPressed: false } };
+}

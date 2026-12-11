@@ -17,6 +17,7 @@ import {
   claimRoleWithBaseline,
   cloneRoleAssignments,
   combineRoleInputs,
+  consumeJumpPressed,
   compositionFor,
   createRoleAssignments,
   createRoleSource,
@@ -163,6 +164,9 @@ declare global {
         inputAxis: number;
         steerAxis: number;
         jumpHeld: boolean;
+        // One-snapshot-per-edge: true in exactly one getState() snapshot
+        // per sim-step edge; later polls read false until the next step
+        // samples a new edge.
         jumpPressed: boolean;
         botWaypointIndex: number;
         steerPlayer: number | null;
@@ -1037,6 +1041,14 @@ function versusSnapshot(): VersusStateSnapshot {
 
 window.__tandem = {
   getState: () => {
+    // Capture all three edges before writing any cleared latch back:
+    // in versus the top-level latch and P1's latch alias the same object.
+    const hopPress = consumeJumpPressed(lastHopInput);
+    const p1Press = consumeJumpPressed(lastP1Input);
+    const p2Press = consumeJumpPressed(lastP2Input);
+    lastHopInput = hopPress.input;
+    lastP1Input = p1Press.input;
+    lastP2Input = p2Press.input;
     const snapshot = renderedWorldSnapshot();
     const audioState = audio.getState();
     const save = saveStore.get();
@@ -1060,7 +1072,7 @@ window.__tandem = {
     inputAxis: lastSteerInput.axis,
     steerAxis: lastSteerInput.axis,
     jumpHeld: lastHopInput.jumpHeld,
-    jumpPressed: lastHopInput.jumpPressed,
+    jumpPressed: hopPress.jumpPressed,
     botWaypointIndex:
       assignments.steer.kind === "bot"
         ? steerBotPartner.waypointIndex
@@ -1181,8 +1193,8 @@ window.__tandem = {
     p2Axis: lastP2Input.axis,
     p1JumpHeld: lastP1Input.jumpHeld,
     p2JumpHeld: lastP2Input.jumpHeld,
-    p1JumpPressed: lastP1Input.jumpPressed,
-    p2JumpPressed: lastP2Input.jumpPressed,
+    p1JumpPressed: p1Press.jumpPressed,
+    p2JumpPressed: p2Press.jumpPressed,
     };
   },
   getRenderState: () => ({
