@@ -144,6 +144,8 @@ export function updateBlobVisual(
   // whole first 0.15 s, where a purely velocity-based stretch decays away.
   if (!pose.grounded && pose.vy >= 8 && visual.prevVy < 8) {
     visual.jumpAge = 0;
+    // A (buffered) takeoff supersedes a landing squash still in its window.
+    visual.landAge = Number.POSITIVE_INFINITY;
   }
   if (pose.grounded && !visual.prevGrounded && visual.prevVy < -2) {
     visual.landAge = 0;

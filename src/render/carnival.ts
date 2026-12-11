@@ -17,6 +17,15 @@ export const CARNIVAL_COLORS = {
   ink: 0x26221c,
 } as const;
 
+/** Accent cycle shared by balloons and bunting. */
+const ACCENT_COLORS = [
+  CARNIVAL_COLORS.pink,
+  CARNIVAL_COLORS.lime,
+  CARNIVAL_COLORS.sky,
+  CARNIVAL_COLORS.yellow,
+  CARNIVAL_COLORS.purple,
+];
+
 export interface Balloon {
   group: THREE.Group;
   baseX: number;
@@ -156,13 +165,6 @@ export function createCarnivalBackground(): CarnivalBackground {
   midLayer.position.set(0, 0, -4);
 
   const balloons: Balloon[] = [];
-  const balloonColors = [
-    CARNIVAL_COLORS.pink,
-    CARNIVAL_COLORS.lime,
-    CARNIVAL_COLORS.sky,
-    CARNIVAL_COLORS.yellow,
-    CARNIVAL_COLORS.purple,
-  ];
   const balloonSpecs: [number, number][] = [
     [-6.5, 3.4],
     [-4.2, 4.6],
@@ -179,7 +181,7 @@ export function createCarnivalBackground(): CarnivalBackground {
 
     const envelope = new THREE.Mesh(
       unitSphere,
-      materialFor(balloonColors[index % balloonColors.length]),
+      materialFor(ACCENT_COLORS[index % ACCENT_COLORS.length]),
     );
     envelope.scale.set(0.35, 0.45, 0.35);
     envelope.position.set(0, 0.3, 0);
@@ -205,20 +207,13 @@ export function createCarnivalBackground(): CarnivalBackground {
     });
   }
 
-  const buntingColors = [
-    CARNIVAL_COLORS.pink,
-    CARNIVAL_COLORS.lime,
-    CARNIVAL_COLORS.sky,
-    CARNIVAL_COLORS.yellow,
-    CARNIVAL_COLORS.purple,
-  ];
   for (let i = 0; i < 17; i++) {
     const t = i / 16;
     const buntX = -8 + t * 16;
     const sag = Math.sin(t * Math.PI) * 0.55;
     const bunting = new THREE.Mesh(
       flagTriangle,
-      materialFor(buntingColors[i % buntingColors.length]),
+      materialFor(ACCENT_COLORS[i % ACCENT_COLORS.length]),
     );
     bunting.scale.set(1.1, 1.6, 1);
     bunting.rotation.z = -Math.PI / 2;

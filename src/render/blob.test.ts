@@ -56,7 +56,32 @@ describe("squash and stretch envelopes", () => {
     const visual = createBlob();
     updateBlobVisual(visual, poseAt(), 0, DT);
     for (let i = 0; i < 10; i++) {
-      updateBlobVisual(visual, poseAt({ grounded: false, vy: 13 }), 0, DT);
+      // Decaying vy as under rise gravity from 13.8: by frame 10 the
+      // velocity branch alone is ~1.08, so only the plateau can pass.
+      updateBlobVisual(
+        visual,
+        poseAt({ grounded: false, vy: 13.8 - 30 * i * DT }),
+        0,
+        DT,
+      );
+      expect(visual.group.scale.y).toBeGreaterThan(1.1);
+    }
+  });
+
+  it("stretch on a buffered re-jump immediately after landing squash", () => {
+    const visual = createBlob();
+    for (let i = 0; i < 3; i++) {
+      updateBlobVisual(visual, poseAt({ grounded: false, vy: -12 }), 0, DT);
+    }
+    updateBlobVisual(visual, poseAt({ grounded: true, vy: 0 }), 0, DT);
+    expect(visual.group.scale.y).toBeLessThan(0.9);
+    for (let i = 0; i < 10; i++) {
+      updateBlobVisual(
+        visual,
+        poseAt({ grounded: false, vy: 13.8 - 30 * i * DT }),
+        0,
+        DT,
+      );
       expect(visual.group.scale.y).toBeGreaterThan(1.1);
     }
   });
