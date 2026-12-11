@@ -550,6 +550,7 @@ function openMap(): void {
   clearKeyboardState(keyboard);
   accumulator = 0;
   pause.setOpen(false);
+  hud.hideSwapBanner();
   results.hide();
   campaignMap.show(saveStore.get());
   syncMapOpenVisibility();
@@ -1415,6 +1416,7 @@ function animate(now: number): void {
 
     runTimeSeconds += frameSeconds;
     elapsed += frameSeconds;
+    hud.tickSwapBanner(frameSeconds);
   }
 
   const displayAxis = inRoom ? lastSteerInput.axis : 0;
@@ -1452,6 +1454,7 @@ function animate(now: number): void {
 
   if (inRoom && !inVersus && state.clear) {
     mode = "results";
+    hud.hideSwapBanner();
     // Progress save trigger: preserve-max stars / preserve-min time.
     // A mutator run (#16) writes nothing — stars/best times stay put.
     saveStore.recordRoomClear(currentRoomIndex, starsCollected, runTimeSeconds, {

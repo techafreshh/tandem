@@ -66,6 +66,8 @@ export interface HudSnapshot {
 export interface Hud {
   update: (snapshot: HudSnapshot) => void;
   showSwapBanner: () => void;
+  /** Advances the swap banner's hide countdown by unpaused frame seconds. */
+  tickSwapBanner: (deltaSeconds: number) => void;
   hideSwapBanner: () => void;
   isSwapBannerVisible: () => boolean;
   /** Versus score line text; empty hides the element. */
@@ -103,7 +105,7 @@ export function mountHud(doc: Document = document): Hud {
   const versusBanner = doc.getElementById("versus-banner");
   const versusToggleElement = doc.getElementById("versus-toggle");
 
-  let swapTimer: ReturnType<typeof setTimeout> | null = null;
+  let swapElapsedSeconds = 0;
   let swapVisible = false;
   let versusTimer: ReturnType<typeof setTimeout> | null = null;
   let versusVisible = false;
@@ -130,15 +132,18 @@ export function mountHud(doc: Document = document): Hud {
       swapBanner.classList.remove("swap-banner-show");
       void swapBanner.offsetWidth;
       swapBanner.classList.add("swap-banner-show");
-      if (swapTimer !== null) clearTimeout(swapTimer);
+      swapElapsedSeconds = 0;
       swapVisible = true;
-      swapTimer = setTimeout(() => hud.hideSwapBanner(), TUNING.SWAP_BANNER_TIME * 1000);
+    },
+    tickSwapBanner(deltaSeconds: number) {
+      if (!swapVisible || !(deltaSeconds > 0)) return;
+      swapElapsedSeconds += deltaSeconds;
+      if (swapElapsedSeconds >= TUNING.SWAP_BANNER_TIME) {
+        hud.hideSwapBanner();
+      }
     },
     hideSwapBanner() {
-      if (swapTimer !== null) {
-        clearTimeout(swapTimer);
-        swapTimer = null;
-      }
+      swapElapsedSeconds = 0;
       swapVisible = false;
       swapBanner.setAttribute("hidden", "");
       swapBanner.classList.remove("swap-banner-show");
