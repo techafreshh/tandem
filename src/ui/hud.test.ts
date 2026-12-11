@@ -165,42 +165,66 @@ describe("mountHud role labels + swap banner", () => {
     expect(hud.isSwapBannerVisible()).toBe(true);
   });
 
-  it("banner stays visible at 1199ms and hides at 1200ms", () => {
-    vi.useFakeTimers();
+  it("banner stays visible at 1.199s of ticks and hides past 1.2s", () => {
     const { doc, elements } = makeFakeDoc();
     const hud = mountHud(doc);
     hud.showSwapBanner();
-    vi.advanceTimersByTime(1199);
+    hud.tickSwapBanner(1.199);
     expect(hud.isSwapBannerVisible()).toBe(true);
     expect(elements.get("swap-banner")?.hasAttribute("hidden")).toBe(false);
-    vi.advanceTimersByTime(1);
+    hud.tickSwapBanner(0.002);
     expect(hud.isSwapBannerVisible()).toBe(false);
     expect(elements.get("swap-banner")?.hasAttribute("hidden")).toBe(true);
   });
 
-  it("re-showing resets the hide timer", () => {
-    vi.useFakeTimers();
+  it("pausing (no ticks) freezes the countdown and preserves the remainder", () => {
     const { doc } = makeFakeDoc();
     const hud = mountHud(doc);
     hud.showSwapBanner();
-    vi.advanceTimersByTime(1000);
-    hud.showSwapBanner();
-    vi.advanceTimersByTime(1000);
+    hud.tickSwapBanner(0.7);
+    // Paused: main stops calling tick, so wall-clock passage expires nothing.
+    hud.tickSwapBanner(0.499);
     expect(hud.isSwapBannerVisible()).toBe(true);
-    vi.advanceTimersByTime(200);
+    // Resume: only the ~0.5s remainder runs, not a fresh 1.2s window.
+    hud.tickSwapBanner(0.002);
     expect(hud.isSwapBannerVisible()).toBe(false);
   });
 
-  it("hideSwapBanner hides immediately and clears the timer", () => {
-    vi.useFakeTimers();
+  it("re-showing resets the accumulated time", () => {
+    const { doc } = makeFakeDoc();
+    const hud = mountHud(doc);
+    hud.showSwapBanner();
+    hud.tickSwapBanner(1.0);
+    hud.showSwapBanner();
+    hud.tickSwapBanner(1.0);
+    expect(hud.isSwapBannerVisible()).toBe(true);
+    hud.tickSwapBanner(0.21);
+    expect(hud.isSwapBannerVisible()).toBe(false);
+  });
+
+  it("hideSwapBanner hides immediately, ticking while hidden is a no-op, and resets accumulation", () => {
     const { doc, elements } = makeFakeDoc();
     const hud = mountHud(doc);
     hud.showSwapBanner();
+    hud.tickSwapBanner(1.0);
     hud.hideSwapBanner();
     expect(hud.isSwapBannerVisible()).toBe(false);
     expect(elements.get("swap-banner")?.hasAttribute("hidden")).toBe(true);
     expect(elements.get("swap-banner")?.classList.contains("swap-banner-show")).toBe(false);
-    vi.advanceTimersByTime(5000);
+    hud.tickSwapBanner(10);
     expect(hud.isSwapBannerVisible()).toBe(false);
+    hud.showSwapBanner();
+    hud.tickSwapBanner(1.19);
+    expect(hud.isSwapBannerVisible()).toBe(true);
+  });
+
+  it("tickSwapBanner ignores zero, negative, and NaN deltas", () => {
+    const { doc } = makeFakeDoc();
+    const hud = mountHud(doc);
+    hud.showSwapBanner();
+    hud.tickSwapBanner(0);
+    hud.tickSwapBanner(-1);
+    hud.tickSwapBanner(NaN);
+    expect(hud.isSwapBannerVisible()).toBe(true);
   });
 });
