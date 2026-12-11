@@ -300,6 +300,24 @@ describe("start code (Enter / PRESS TO PLAY)", () => {
     expect(keyDownState(state, { key: "Enter" }).claimedRole).toBeNull();
     expect(roleForCode("Enter")).toBeNull();
   });
+
+  it("NumpadEnter is the start code and normalizes to Enter (#53)", () => {
+    expect(isStartCode("NumpadEnter")).toBe(true);
+    expect(isStartCode("Numpad0")).toBe(false);
+    expect(keyCodeFor({ code: "NumpadEnter" })).toBe("Enter");
+    expect(keyCodeFor({ code: "NumpadEnter", key: "Enter" })).toBe("Enter");
+    const state = createKeyboardState();
+    expect(keyDownState(state, { code: "NumpadEnter" })).toEqual({
+      code: "Enter",
+      claimedRole: null,
+    });
+    expect(state.heldCodes.has("Enter")).toBe(true);
+    expect(state.heldCodes.has("NumpadEnter")).toBe(false);
+    keyUpState(state, { code: "NumpadEnter" });
+    expect(state.heldCodes.has("Enter")).toBe(false);
+    expect(roleForCode("NumpadEnter")).toBeNull();
+    expect(roleForCode("Enter")).toBeNull();
+  });
 });
 
 describe("attachKeyboard start", () => {
@@ -325,6 +343,30 @@ describe("attachKeyboard start", () => {
     expect(starts).toBe(1);
     keydown(event("Enter"));
     expect(starts).toBe(2);
+  });
+
+  it("fires onStart once per non-repeat NumpadEnter keydown, interleaved with main Enter (#53)", () => {
+    const listeners = new Map<string, (event: never) => void>();
+    const fakeWindow = {
+      addEventListener: (type: string, fn: (event: never) => void) =>
+        listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    };
+    let starts = 0;
+    attachKeyboard(fakeWindow as unknown as Window, createKeyboardState(), {
+      onStart: () => starts++,
+    });
+    const keydown = listeners.get("keydown")!;
+    const event = (code: string, repeat = false) =>
+      ({ code, repeat, preventDefault: () => {} }) as never;
+    keydown(event("NumpadEnter"));
+    expect(starts).toBe(1);
+    keydown(event("NumpadEnter", true));
+    expect(starts).toBe(1);
+    keydown(event("Enter"));
+    expect(starts).toBe(2);
+    keydown(event("NumpadEnter"));
+    expect(starts).toBe(3);
   });
 });
 
