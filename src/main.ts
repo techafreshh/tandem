@@ -34,6 +34,7 @@ import { updateBlobVisual } from "./render/blob";
 import { updateCarnivalBackground } from "./render/carnival";
 import { createScene } from "./render/scene";
 import { updateToysVisual } from "./render/toys";
+import { createSaveStore, type SaveV1 } from "./save/save";
 import { mountHud } from "./ui/hud";
 import { mountLobby } from "./ui/lobby";
 import {
@@ -80,6 +81,9 @@ declare global {
         unlocked: boolean;
         audioEvents: string[];
         audio: AudioSnapshot;
+        save: SaveV1;
+        savedStars: number[];
+        bestTimes: (number | null)[];
       } & WorldSnapshot;
       getRenderState: () => {
         blobScaleX: number;
@@ -104,6 +108,7 @@ declare global {
       getSprings: () => WorldSnapshot["springs"];
       getCheckpoints: () => WorldSnapshot["checkpoints"];
       getCannons: () => WorldSnapshot["cannons"];
+      getSave: () => SaveV1;
       getAudioState: () => AudioSnapshot;
       toggleMute: () => boolean;
       setMuted: (muted: boolean) => void;
@@ -128,6 +133,7 @@ const lobby = mountLobby(assignments);
 let mode: GameMode = "room";
 let runTimeSeconds = 0;
 let starsCollected = 0;
+const CURRENT_ROOM_INDEX = 0;
 let accumulator = 0;
 let elapsed = 0;
 
@@ -139,8 +145,26 @@ const pause = mountPause({
 });
 const results = mountResults({ onPlayAgain: () => resetRun() });
 
+// Save store constructs first (issue #8): a real tandem.v1 save wins as
+// the audio initial settings; otherwise audio's legacy/default snapshot
+// (issue #7 keys) is adopted in memory, still with no boot write.
 // Audio constructs no context until the first gesture (unlock below).
-const audio = createAudioSystem();
+const saveStore = createSaveStore();
+const savedSettings = saveStore.hadSavedData ? saveStore.get().settings : undefined;
+const audio =
+  savedSettings !== undefined
+    ? createAudioSystem({ initialSettings: savedSettings })
+    : createAudioSystem();
+if (!saveStore.hadSavedData) {
+  const initial = audio.getState();
+  saveStore.updateSettings(
+    { volume: initial.volume, muted: initial.muted },
+    { persist: false },
+  );
+}
+audio.subscribe((snapshot) => {
+  saveStore.updateSettings({ volume: snapshot.volume, muted: snapshot.muted });
+});
 window.__tandemAudioEvents = audio.events;
 mountAudioControls(audio);
 
@@ -244,6 +268,7 @@ window.__tandem = {
   getState: () => {
     const snapshot = worldSnapshot(world);
     const audioState = audio.getState();
+    const save = saveStore.get();
     return {
     ...state,
     ...snapshot,
@@ -274,6 +299,9 @@ window.__tandem = {
     // forge) the live internal log.
     audioEvents: [...audio.events],
     audio: audioState,
+    save,
+    savedStars: save.stars,
+    bestTimes: save.bestTimes,
     };
   },
   getRenderState: () => ({
@@ -294,6 +322,7 @@ window.__tandem = {
   getSprings: () => worldSnapshot(world).springs,
   getCheckpoints: () => worldSnapshot(world).checkpoints,
   getCannons: () => worldSnapshot(world).cannons,
+  getSave: () => saveStore.get(),
   getAudioState: () => audio.getState(),
   toggleMute: () => audio.toggleMute(),
   setMuted: (muted: boolean) => audio.setMuted(muted),
@@ -352,6 +381,8 @@ function animate(now: number): void {
 
   if (inRoom && state.clear) {
     mode = "results";
+    // Progress save trigger: preserve-max stars / preserve-min time.
+    saveStore.recordRoomClear(CURRENT_ROOM_INDEX, starsCollected, runTimeSeconds);
     results.show({
       timeSeconds: runTimeSeconds,
       deaths: state.deaths,

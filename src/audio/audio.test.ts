@@ -392,6 +392,30 @@ describe("mute / volume semantics", () => {
   });
 });
 
+describe("initialSettings (issue #8 v1 save)", () => {
+  it("initialSettings win over legacy storage keys", () => {
+    const h = makeHarness(
+      { initialSettings: { volume: 0.3, muted: false } },
+      { "tandem.audio.volume": "0.9", "tandem.audio.muted": "true" },
+    );
+    expect(h.audio.getState().volume).toBe(0.3);
+    expect(h.audio.getState().muted).toBe(false);
+    h.audio.dispose();
+  });
+
+  it("clamps initialSettings volume and falls back on non-finite", () => {
+    const clamped = makeHarness({ initialSettings: { volume: 2, muted: true } });
+    expect(clamped.audio.getState().volume).toBe(1);
+    expect(clamped.audio.getState().muted).toBe(true);
+    clamped.audio.dispose();
+    const fallback = makeHarness({
+      initialSettings: { volume: Number.NaN, muted: false },
+    });
+    expect(fallback.audio.getState().volume).toBe(0.8);
+    fallback.audio.dispose();
+  });
+});
+
 describe("unavailable audio never throws", () => {
   it("throwing context constructor -> unavailable, log still records", () => {
     const h = makeHarness({
