@@ -1,13 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
 import { CAMPAIGN_ROOMS } from "../rooms/roomDefs";
 import { createFreshSave, type SaveV1 } from "../save/save";
 import {
   buildMapTiles,
   formatBestTime,
+  isMapOpenVisible,
   isRoomUnlocked,
+  mountMap,
   starGlyphs,
   tileAriaLabel,
 } from "./map";
+import type { GameMode } from "./pause";
+
+// Repo root is two levels above src/ui/.
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
+function readRepoFile(relativePath: string): string {
+  return readFileSync(join(REPO_ROOT, relativePath), "utf8");
+}
 
 describe("CAMPAIGN_ROOMS", () => {
   it("lists the 10 PRD §7.4 rooms in order", () => {
@@ -125,5 +138,154 @@ describe("formatBestTime", () => {
     [Number.NaN, "--:--"],
   ])("%s -> %s", (bestTime, expected) => {
     expect(formatBestTime(bestTime as number | null)).toBe(expected);
+  });
+});
+
+describe("isMapOpenVisible (#38)", () => {
+  it.each([
+    ["room", true, true],
+    ["room", false, false],
+    ["paused", true, false],
+    ["paused", false, false],
+    ["results", true, false],
+    ["results", false, false],
+    ["map", true, true],
+    ["map", false, true],
+  ] as Array<[GameMode, boolean, boolean]>)(
+    "%s inLobby=%s -> %s",
+    (mode, inLobby, expected) => {
+      expect(isMapOpenVisible(mode, inLobby)).toBe(expected);
+    },
+  );
+});
+
+// --- Fake DOM (mirrors results.test.ts) ------------------------------------
+
+class FakeElement {
+  textContent = "";
+  className = "";
+  attributes = new Map<string, string>();
+  listeners = new Map<string, Array<() => void>>();
+  focused = false;
+  blurred = false;
+  children = new Set<FakeElement>();
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+  removeAttribute(name: string): void {
+    this.attributes.delete(name);
+  }
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
+  }
+  addEventListener(type: string, listener: () => void): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+  dispatch(type: string): void {
+    for (const listener of this.listeners.get(type) ?? []) listener();
+  }
+  focus(): void {
+    this.focused = true;
+  }
+  blur(): void {
+    this.blurred = true;
+    this.focused = false;
+  }
+  contains(other: unknown): boolean {
+    return other instanceof FakeElement && this.children.has(other);
+  }
+  appendChild(child: FakeElement): FakeElement {
+    this.children.add(child);
+    return child;
+  }
+  replaceChildren(): void {
+    this.children.clear();
+  }
+}
+
+function makeFakeDoc() {
+  const ids = ["campaign-map", "campaign-map-tiles", "map-open"];
+  const elements = new Map<string, FakeElement>();
+  for (const id of ids) elements.set(id, new FakeElement());
+  elements.get("campaign-map")!.setAttribute("hidden", "");
+  const docObject = {
+    getElementById: (id: string) => elements.get(id) ?? null,
+    activeElement: null as unknown,
+    createElement: () => new FakeElement(),
+    createTextNode: (text: string) => {
+      const node = new FakeElement();
+      node.textContent = text;
+      return node;
+    },
+  };
+  const doc = docObject as unknown as Document;
+  return {
+    doc,
+    elements,
+    setActiveElement(element: FakeElement | null): void {
+      docObject.activeElement = element;
+    },
+  };
+}
+
+describe("mountMap open-button visibility (#38)", () => {
+  it("mount leaves the button without hidden (visible in the lobby)", () => {
+    const { doc, elements } = makeFakeDoc();
+    mountMap({ onStartRoom: vi.fn(), onOpenMap: vi.fn() }, doc);
+    expect(elements.get("map-open")?.hasAttribute("hidden")).toBe(false);
+  });
+
+  it("setOpenButtonVisible(false) hides and blurs a focused button", () => {
+    const { doc, elements, setActiveElement } = makeFakeDoc();
+    const map = mountMap({ onStartRoom: vi.fn(), onOpenMap: vi.fn() }, doc);
+    const button = elements.get("map-open")!;
+    button.focus();
+    setActiveElement(button);
+    map.setOpenButtonVisible(false);
+    expect(button.hasAttribute("hidden")).toBe(true);
+    expect(button.blurred).toBe(true);
+    expect(button.focused).toBe(false);
+  });
+
+  it("setOpenButtonVisible(true) removes hidden and does not focus", () => {
+    const { doc, elements } = makeFakeDoc();
+    const map = mountMap({ onStartRoom: vi.fn(), onOpenMap: vi.fn() }, doc);
+    const button = elements.get("map-open")!;
+    map.setOpenButtonVisible(false);
+    expect(button.hasAttribute("hidden")).toBe(true);
+    map.setOpenButtonVisible(true);
+    expect(button.hasAttribute("hidden")).toBe(false);
+    expect(button.focused).toBe(false);
+  });
+
+  it("a click while hidden never opens the map; while visible it does once", () => {
+    const { doc, elements } = makeFakeDoc();
+    const onOpenMap = vi.fn();
+    const map = mountMap({ onStartRoom: vi.fn(), onOpenMap }, doc);
+    const button = elements.get("map-open")!;
+    map.setOpenButtonVisible(false);
+    button.dispatch("click");
+    expect(onOpenMap).not.toHaveBeenCalled();
+    map.setOpenButtonVisible(true);
+    button.dispatch("click");
+    expect(onOpenMap).toHaveBeenCalledTimes(1);
+  });
+});
+
+// --- Source guard (#38): shipped button visible, hidden rule exists --------
+
+describe("index.html map-open button (#38)", () => {
+  const html = readRepoFile("index.html");
+
+  it("has a #map-open[hidden] display:none rule", () => {
+    expect(html).toMatch(/#map-open\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
+  });
+
+  it("ships the button without hidden so the lobby shows it on first paint", () => {
+    const tag = html.match(/<button[^>]*id="map-open"[^>]*>/)?.[0] ?? "";
+    expect(tag).not.toBe("");
+    expect(tag).not.toContain("hidden");
   });
 });

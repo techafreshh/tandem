@@ -61,7 +61,7 @@ import {
   versusScoreText,
 } from "./ui/hud";
 import { hudLabelText, mountLobby } from "./ui/lobby";
-import { isRoomUnlocked, mountMap } from "./ui/map";
+import { isMapOpenVisible, isRoomUnlocked, mountMap } from "./ui/map";
 import {
   modeAfterPauseToggle,
   mountPause,
@@ -401,6 +401,9 @@ let baselineAssignments = cloneRoleAssignments(assignments);
 const lobby = mountLobby(assignments);
 
 let mode: GameMode = "room";
+// The lobby shares "room" mode; run-start funnels clear this and
+// only a reload restores it (no return-to-lobby path exists) (#38).
+let inLobby = true;
 let runTimeSeconds = 0;
 let starsCollected = 0;
 let currentRoomIndex = 0;
@@ -477,6 +480,13 @@ const campaignMap = mountMap({
   onOpenMap: () => openMap(),
 });
 
+/** Keeps the "Campaign map" button lobby/map-only (#38). */
+function syncMapOpenVisibility(): void {
+  campaignMap.setOpenButtonVisible(isMapOpenVisible(mode, inLobby));
+}
+
+syncMapOpenVisibility();
+
 /** Pushes the save unlock flag + session toggles into the pause UI. */
 function syncPauseMutators(): void {
   pause.setMutatorsUnlocked(saveStore.get().unlocks.mutators === true);
@@ -514,6 +524,7 @@ function closePause(): void {
   accumulator = 0;
   clearKeyboardState(keyboard);
   pause.setOpen(false);
+  syncMapOpenVisibility();
 }
 
 function handlePauseToggle(): void {
@@ -527,6 +538,7 @@ function handlePauseToggle(): void {
     // mutators immediately, without a reload.
     syncPauseMutators();
     pause.setOpen(true);
+    syncMapOpenVisibility();
   } else {
     closePause();
   }
@@ -540,6 +552,7 @@ function openMap(): void {
   pause.setOpen(false);
   results.hide();
   campaignMap.show(saveStore.get());
+  syncMapOpenVisibility();
 }
 
 function currentRoom(): RoomDef {
@@ -618,6 +631,8 @@ function resetVersusRound(snapCamera: boolean): void {
       window.innerHeight,
     );
   }
+  inLobby = false;
+  syncMapOpenVisibility();
 }
 
 /** Starts a fresh best-of-5 versus match on the loaded campaign room. */
@@ -801,6 +816,8 @@ function resetRun(): void {
     steerLabel: hudLabelText("steer", assignments),
     hopLabel: hudLabelText("hop", assignments),
   });
+  inLobby = false;
+  syncMapOpenVisibility();
 }
 
 /**
@@ -1447,6 +1464,7 @@ function animate(now: number): void {
       stars: starsCollected,
       roomNumber: currentRoomIndex + 1,
     });
+    syncMapOpenVisibility();
   }
 
   if (inVersus) {
