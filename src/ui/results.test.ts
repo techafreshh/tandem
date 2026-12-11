@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { mountResults, rankForRun } from "./results";
+import { mountResults, rankForRun, type ResultsSnapshot } from "./results";
 
 // Repo root is two levels above src/ui/.
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -59,6 +59,18 @@ describe("index.html results card (#29)", () => {
     ]) {
       expect(segment).not.toContain(stale);
     }
+  });
+});
+
+// --- Source guard (#39): roomNumber is required, not optional ------------
+
+describe("results.ts roomNumber field (#39)", () => {
+  const source = readRepoFile("src/ui/results.ts");
+
+  it("declares roomNumber as required and rejects non-finite values", () => {
+    expect(source).toContain("roomNumber: number;");
+    expect(source).not.toContain("roomNumber?:");
+    expect(source).toContain("results.show requires a finite roomNumber");
   });
 });
 
@@ -166,17 +178,43 @@ describe("mountResults hidden-means-empty (#29)", () => {
     }
   });
 
-  it("show without roomNumber renders empty title, not a stale one", () => {
+  it("show always overwrites the title with the new room (#39)", () => {
     const { doc, elements } = makeFakeDoc();
     const card = mountResults({ onPlayAgain: vi.fn() }, doc);
     card.show({ timeSeconds: 10, deaths: 1, stars: 1, roomNumber: 3 });
     expect(elements.get("results-title")?.textContent).toBe("ROOM 3 CLEAR");
-    card.show({ timeSeconds: 0, deaths: 0, stars: 0 });
-    expect(elements.get("results-title")?.textContent).toBe("");
+    card.show({ timeSeconds: 65.25, deaths: 2, stars: 2, roomNumber: 7 });
+    expect(elements.get("results-title")?.textContent).toBe("ROOM 7 CLEAR");
     expect(elements.get("results-rank")?.textContent).toBe(
-      "CERTIFIED DISASTER",
+      "CERTIFIED DISASTER JR.",
     );
-    expect(elements.get("results-time")?.textContent).toBe("TIME: 0:00.0");
+    expect(elements.get("results-time")?.textContent).toBe("TIME: 1:05.2");
+    expect(elements.get("results-deaths")?.textContent).toBe("DEATHS: 2");
+    expect(elements.get("results-stars")?.textContent).toBe("STARS: 2/3");
+  });
+
+  it("show without a finite roomNumber throws and leaves the shown card untouched (#39)", () => {
+    const { doc, elements } = makeFakeDoc();
+    const card = mountResults({ onPlayAgain: vi.fn() }, doc);
+    card.show({ timeSeconds: 65.25, deaths: 2, stars: 2, roomNumber: 3 });
+    expect(() =>
+      card.show({
+        timeSeconds: 0,
+        deaths: 0,
+        stars: 0,
+      } as unknown as ResultsSnapshot),
+    ).toThrow("results.show requires a finite roomNumber");
+    expect(() =>
+      card.show({ timeSeconds: 0, deaths: 0, stars: 0, roomNumber: Number.NaN }),
+    ).toThrow("results.show requires a finite roomNumber");
+    expect(elements.get("results-title")?.textContent).toBe("ROOM 3 CLEAR");
+    expect(elements.get("results-card")?.hasAttribute("hidden")).toBe(false);
+    expect(elements.get("results-rank")?.textContent).toBe(
+      "CERTIFIED DISASTER JR.",
+    );
+    expect(elements.get("results-time")?.textContent).toBe("TIME: 1:05.2");
+    expect(elements.get("results-deaths")?.textContent).toBe("DEATHS: 2");
+    expect(elements.get("results-stars")?.textContent).toBe("STARS: 2/3");
   });
 
   it("play-again button still fires onPlayAgain", () => {
