@@ -3,7 +3,7 @@ import {
   mountAudioControls,
   type AudioSnapshot,
 } from "./audio/audio";
-import { createBotObservation, createBotPartner } from "./bot/botPartner";
+import { createBotPartner } from "./bot/botPartner";
 import { TUNING } from "./config/tuning";
 import {
   attachKeyboard,
@@ -16,13 +16,11 @@ import {
 import {
   claimRoleWithBaseline,
   cloneRoleAssignments,
-  combineRoleInputs,
   consumeJumpPressed,
   compositionFor,
   createRoleAssignments,
   createRoleSource,
   sourceOwnerLabel,
-  swapRoleAssignments,
   type PartyComposition,
   type RoleSource,
 } from "./input/roles";
@@ -55,6 +53,7 @@ import {
 } from "./render/scene";
 import { createToysVisual, updateToysVisual, type ToysVisual } from "./render/toys";
 import { createSaveStore, type SaveV1 } from "./save/save";
+import { stepCoopWorld } from "./sim/coopStep";
 import {
   matchResultText,
   mountHud,
@@ -73,7 +72,6 @@ import {
   createMutatorSettings,
   gravityMultiplierFor,
   hasAnyMutator,
-  mirroredAxis,
   resolveMutatorId,
   setMutatorEnabled,
   toggleMutator,
@@ -1375,60 +1373,41 @@ function animate(now: number): void {
         accumulator -= TUNING.SIM_DT;
         continue;
       }
-      const observation = createBotObservation(
+      // Sample both role sources once per sim step from one shared
+      // observation (see stepCoopWorld); the returned steer input is
+      // already mirrored when the mutator is on, so `__tandem` axis
+      // fields and pupil gaze report the direction actually travelled.
+      const { steerInput, hopInput } = stepCoopWorld({
         world,
-        state,
-        currentRoom().botWaypoints,
-        TUNING.SIM_DT,
-      );
-      const steerInput = steerSource.sample(observation);
-      const hopInput = hopSource.sample(observation);
-      // Mirrored Controls (#16): invert the sampled STEER axis once,
-      // whoever owns it, so `__tandem` axis fields and pupil gaze
-      // report the direction actually travelled.
-      const effectiveSteerInput: RoleInput = {
-        ...steerInput,
-        axis: mirroredAxis(steerInput.axis, activeMutators.mirroredControls),
-      };
-      lastSteerInput = effectiveSteerInput;
-      lastHopInput = hopInput;
-      const input = combineRoleInputs(effectiveSteerInput, hopInput);
-      const events = stepWorld(world, state, input, TUNING.SIM_DT, {
-        gravityMultiplier: gravityMultiplierFor(activeMutators),
-        slipperyFloor: activeMutators.slipperyFloor,
+        body: state,
+        assignments,
+        steerSource,
+        hopSource,
+        steerPartner: steerBotPartner,
+        hopPartner: hopBotPartner,
+        options: {
+          waypoints: currentRoom().botWaypoints,
+          mirrorSteerAxis: activeMutators.mirroredControls,
+          worldOptions: {
+            gravityMultiplier: gravityMultiplierFor(activeMutators),
+            slipperyFloor: activeMutators.slipperyFloor,
+          },
+          onEvent: (event, { botWillBark }) => {
+            toys.handleEvent(event);
+            audio.handleWorldEvent(event, {
+              suppressDeathBark: botWillBark,
+            });
+            if (event.type === "star") starsCollected = event.stars;
+          },
+          onSwap: () => {
+            rebuildRoleSources();
+            lobby.update(assignments);
+            hud.showSwapBanner();
+          },
+        },
       });
-      for (const event of events) {
-        toys.handleEvent(event);
-        const botWillBark =
-          assignments.steer.kind === "bot" || assignments.hop.kind === "bot";
-        audio.handleWorldEvent(event, { suppressDeathBark: botWillBark });
-        if (event.type === "death") {
-          // Both active bot partners drop their jump timers on death
-          // (so a pending jump cannot fire at the respawn point), but
-          // only the first one barks: one bark per death. The audio
-          // death bark above is suppressed when a bot is active so the
-          // bot bark is the sole speech queued for the death (#48).
-          let barked = false;
-          if (assignments.steer.kind === "bot") {
-            steerBotPartner.handleWorldEvent(event);
-            barked = true;
-          }
-          if (assignments.hop.kind === "bot") {
-            if (barked) {
-              hopBotPartner.clearJumpTimers();
-            } else {
-              hopBotPartner.handleWorldEvent(event);
-            }
-          }
-        }
-        if (event.type === "star") starsCollected = event.stars;
-        if (event.type === "swap") {
-          swapRoleAssignments(assignments);
-          rebuildRoleSources();
-          lobby.update(assignments);
-          hud.showSwapBanner();
-        }
-      }
+      lastSteerInput = steerInput;
+      lastHopInput = hopInput;
       accumulator -= TUNING.SIM_DT;
     }
 

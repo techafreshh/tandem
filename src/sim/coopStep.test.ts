@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { TUNING } from "../config/tuning";
 import type { BotObservation, BotPartner } from "../bot/botPartner";
 import {
   createBodyState,
@@ -230,7 +229,6 @@ describe("stepCoopWorld", () => {
     });
     expect(plain.steerInput.axis).toBe(1);
     expect(plain.input.axis).toBe(1);
-    expect(TUNING.SIM_DT).toBeGreaterThan(0);
   });
 
   it("exchanges assignments on swap, firing onEvent before onSwap with botWillBark true", () => {
