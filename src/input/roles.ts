@@ -22,7 +22,7 @@ export const INPUT_SOURCE_KINDS: readonly InputSourceKind[] = [
 /**
  * Who drives a role (PRD §10 seam). The `bot` kind delegates to an
  * injected bot partner when one is wired (see createRoleSource);
- * `script` walks `frames`.
+ * `script` walks `frames` through a (possibly injected) `ScriptPlayback`.
  */
 export type InputSource =
   | { kind: "human"; player: PlayerId }
@@ -82,7 +82,7 @@ export function claimRole(
 /** Deep-enough copy: sources are flat, except script frame arrays. */
 function cloneInputSource(source: InputSource): InputSource {
   return source.kind === "script"
-    ? { kind: "script", frames: [...source.frames] }
+    ? { kind: "script", frames: source.frames.map((frame) => ({ ...frame })) }
     : { ...source };
 }
 
@@ -165,12 +165,45 @@ export interface RoleSource {
   sample: (observation?: BotObservation) => RoleInput;
 }
 
+/**
+ * Long-lived script playback state, owned by the caller like
+ * `BotPartner`: hold one playback per role across role-source rebuilds
+ * (claims/swaps) so playback continues instead of restarting, and call
+ * `reset()` only when a restart is intended. Frames are snapshotted at
+ * construction and every `sample()` returns a fresh copy, so neither
+ * the caller's array nor a consumer mutating a sampled frame can affect
+ * playback.
+ */
+export interface ScriptPlayback {
+  readonly index: number;
+  sample: () => RoleInput;
+  reset: () => void;
+}
+
+export function createScriptPlayback(
+  frames: readonly RoleInput[],
+): ScriptPlayback {
+  const snapshot = frames.map((frame) => ({ ...frame }));
+  let index = 0;
+  return {
+    get index() {
+      return index;
+    },
+    sample: () =>
+      index < snapshot.length ? { ...snapshot[index++] } : { ...IDLE },
+    reset: () => {
+      index = 0;
+    },
+  };
+}
+
 /** Builds the sampler that drives one role from its input source. */
 export function createRoleSource(
   role: RoleId,
   source: InputSource,
   keyboard?: KeyboardState,
   botPartner?: BotPartner,
+  scriptPlayback?: ScriptPlayback,
 ): RoleSource {
   if (source.kind === "human" && !keyboard) {
     throw new Error(
@@ -179,12 +212,11 @@ export function createRoleSource(
   }
 
   if (source.kind === "script") {
-    const frames = source.frames;
-    let index = 0;
+    const playback = scriptPlayback ?? createScriptPlayback(source.frames);
     return {
       kind: "script",
       role,
-      sample: () => (index < frames.length ? frames[index++] : { ...IDLE }),
+      sample: () => playback.sample(),
     };
   }
 

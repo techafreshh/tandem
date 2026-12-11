@@ -7,6 +7,7 @@ import {
   combineRoleInputs,
   createRoleAssignments,
   createRoleSource,
+  createScriptPlayback,
   swapRoleAssignments,
   type RoleAssignments,
   type RoleSource,
@@ -214,6 +215,8 @@ function scriptFrames(
  * state. Frames are role-addressed, so sources are not rebuilt on
  * swap; instead the runner asserts the assignments' script frames
  * exchange sides at each swap event (flipped for a second trigger).
+ * Playbacks are long-lived per role (one per role, held across any
+ * rebuild), mirroring the bot partners in `recordBotScript`.
  */
 export function replayScript(
   room: RoomDef,
@@ -225,8 +228,22 @@ export function replayScript(
     hop: { kind: "script", frames: script.hopFrames },
     soloBoth: false,
   };
-  const steerSource = createRoleSource("steer", assignments.steer);
-  const hopSource = createRoleSource("hop", assignments.hop);
+  const steerPlayback = createScriptPlayback(script.steerFrames);
+  const hopPlayback = createScriptPlayback(script.hopFrames);
+  const steerSource = createRoleSource(
+    "steer",
+    assignments.steer,
+    undefined,
+    undefined,
+    steerPlayback,
+  );
+  const hopSource = createRoleSource(
+    "hop",
+    assignments.hop,
+    undefined,
+    undefined,
+    hopPlayback,
+  );
 
   let expectedSteer = script.steerFrames;
   let expectedHop = script.hopFrames;

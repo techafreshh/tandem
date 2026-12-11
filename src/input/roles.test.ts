@@ -10,6 +10,7 @@ import {
   combineRoleInputs,
   createRoleAssignments,
   createRoleSource,
+  createScriptPlayback,
   INPUT_SOURCE_KINDS,
   sourceOwnerLabel,
   swapRoleAssignments,
@@ -318,6 +319,117 @@ describe("role sources", () => {
     expect(source.sample()).toEqual(idle);
     expect(source.sample()).toEqual(idle);
   });
+
+  it("script playback continues across a rebuilt role source", () => {
+    const frames: RoleInput[] = [
+      { axis: 1, jumpHeld: false, jumpPressed: false },
+      { axis: 0, jumpHeld: true, jumpPressed: false },
+      { axis: -1, jumpHeld: false, jumpPressed: true },
+    ];
+    const playback = createScriptPlayback(frames);
+    const scriptSource = { kind: "script" as const, frames };
+    const firstSource = createRoleSource(
+      "steer",
+      scriptSource,
+      undefined,
+      undefined,
+      playback,
+    );
+    expect(firstSource.sample()).toEqual(frames[0]);
+    expect(firstSource.sample()).toEqual(frames[1]);
+    expect(playback.index).toBe(2);
+    // A claim/swap rebuild must not restart playback from frame 0.
+    const rebuiltSource = createRoleSource(
+      "steer",
+      scriptSource,
+      undefined,
+      undefined,
+      playback,
+    );
+    expect(rebuiltSource.sample()).toEqual(frames[2]);
+    expect(playback.index).toBe(3);
+    expect(rebuiltSource.sample()).toEqual(idle);
+  });
+
+  it("script playback reset restarts from the first frame", () => {
+    const frames: RoleInput[] = [
+      { axis: 1, jumpHeld: false, jumpPressed: false },
+      { axis: -1, jumpHeld: true, jumpPressed: true },
+    ];
+    const playback = createScriptPlayback(frames);
+    const source = createRoleSource(
+      "hop",
+      { kind: "script", frames },
+      undefined,
+      undefined,
+      playback,
+    );
+    expect(source.sample()).toEqual(frames[0]);
+    expect(source.sample()).toEqual(frames[1]);
+    playback.reset();
+    expect(playback.index).toBe(0);
+    expect(source.sample()).toEqual(frames[0]);
+  });
+
+  it("mutating a sampled frame cannot corrupt stored script frames", () => {
+    const frames: RoleInput[] = [
+      { axis: 1, jumpHeld: false, jumpPressed: false },
+      { axis: -1, jumpHeld: true, jumpPressed: true },
+    ];
+    const originals = frames.map((frame) => ({ ...frame }));
+    const playback = createScriptPlayback(frames);
+    const source = createRoleSource(
+      "steer",
+      { kind: "script", frames },
+      undefined,
+      undefined,
+      playback,
+    );
+    const sampled = source.sample();
+    sampled.axis = 99;
+    sampled.jumpHeld = true;
+    sampled.jumpPressed = true;
+    expect(frames).toEqual(originals);
+    playback.reset();
+    const resampled = source.sample();
+    expect(resampled).toEqual(originals[0]);
+    expect(resampled).not.toBe(sampled);
+    // The no-playback fallback copies on sample too.
+    const plainSource = createRoleSource("steer", { kind: "script", frames });
+    const plainSampled = plainSource.sample();
+    plainSampled.axis = 99;
+    expect(frames).toEqual(originals);
+  });
+
+  it("mutating the caller's frames after construction cannot affect playback", () => {
+    const frames: RoleInput[] = [
+      { axis: 1, jumpHeld: false, jumpPressed: false },
+    ];
+    const playback = createScriptPlayback(frames);
+    frames[0].axis = 99;
+    frames[0].jumpHeld = true;
+    frames.push({ axis: -1, jumpHeld: true, jumpPressed: true });
+    expect(playback.sample()).toEqual({
+      axis: 1,
+      jumpHeld: false,
+      jumpPressed: false,
+    });
+    expect(playback.sample()).toEqual(idle);
+  });
+
+  it("independent script playbacks from the same frames advance independently", () => {
+    const frames: RoleInput[] = [
+      { axis: 1, jumpHeld: false, jumpPressed: false },
+      { axis: -1, jumpHeld: false, jumpPressed: false },
+    ];
+    const first = createScriptPlayback(frames);
+    const second = createScriptPlayback(frames);
+    expect(first.sample()).toEqual(frames[0]);
+    expect(first.sample()).toEqual(frames[1]);
+    expect(first.index).toBe(2);
+    expect(second.index).toBe(0);
+    expect(second.sample()).toEqual(frames[0]);
+  });
 });
 
 describe("swapRoleAssignments", () => {
@@ -391,6 +503,28 @@ describe("swapRoleAssignments", () => {
     }
     expect(assignments.hop).toEqual({ kind: "human", player: 2 });
     expect(clone.soloBoth).toBe(assignments.soloBoth);
+  });
+
+  it("clone is deep: mutating a cloned frame leaves the original unchanged", () => {
+    const assignments = {
+      steer: {
+        kind: "script" as const,
+        frames: [{ axis: 1, jumpHeld: false, jumpPressed: false }],
+      },
+      hop: { kind: "human" as const, player: 2 as const },
+      soloBoth: false,
+    };
+    const clone = cloneRoleAssignments(assignments);
+    if (clone.steer.kind === "script") {
+      clone.steer.frames[0].axis = 99;
+      clone.steer.frames[0].jumpHeld = true;
+      clone.steer.frames[0].jumpPressed = true;
+    }
+    expect(assignments.steer.frames[0]).toEqual({
+      axis: 1,
+      jumpHeld: false,
+      jumpPressed: false,
+    });
   });
 
   it("sourceOwnerLabel tags every source kind", () => {
