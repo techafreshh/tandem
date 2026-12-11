@@ -110,6 +110,87 @@ describe("corrupt data never crashes", () => {
   });
 });
 
+describe("absent vs corrupt v1 (#36)", () => {
+  it("absent key -> neither flag, fresh settings", () => {
+    const store = createSaveStore(makeFakeStorage());
+    expect(store.hadSavedData).toBe(false);
+    expect(store.hadCorruptData).toBe(false);
+    expect(store.get().settings).toEqual({ volume: 0.8, muted: false });
+  });
+
+  it("unparseable v1 -> corrupt only, fresh save, no boot write", () => {
+    const storage = makeFakeStorage({ "tandem.v1": "{invalid json" });
+    const store = createSaveStore(storage);
+    expect(store.hadSavedData).toBe(false);
+    expect(store.hadCorruptData).toBe(true);
+    expect(store.get()).toEqual(createFreshSave());
+    expect(storage.map.get("tandem.v1")).toBe("{invalid json");
+  });
+
+  it.each(["null", "42", '"x"', "[]", "true", ""])(
+    "non-object/unparseable root %j -> corrupt only, fresh save",
+    (raw) => {
+      const store = createSaveStore(makeFakeStorage({ "tandem.v1": raw }));
+      expect(store.hadSavedData).toBe(false);
+      expect(store.hadCorruptData).toBe(true);
+      expect(store.get()).toEqual(createFreshSave());
+    },
+  );
+
+  it("plain-object partially corrupt save -> saved, not corrupt; fields sanitized", () => {
+    const storage = makeFakeStorage({
+      "tandem.v1": JSON.stringify({
+        stars: [2, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+        bestTimes: [42, null, null, null, null, null, null, null, null, null],
+        settings: { volume: "bad", muted: false },
+        unlocks: { mutators: false },
+      }),
+    });
+    const store = createSaveStore(storage);
+    expect(store.hadSavedData).toBe(true);
+    expect(store.hadCorruptData).toBe(false);
+    expect(store.get().stars.slice(0, 2)).toEqual([2, 1]);
+    expect(store.get().bestTimes[0]).toBe(42);
+    expect(store.get().settings.volume).toBe(0.8);
+  });
+
+  it("valid seeded save -> saved, not corrupt", () => {
+    const store = createSaveStore(makeFakeStorage({ "tandem.v1": seededSave() }));
+    expect(store.hadSavedData).toBe(true);
+    expect(store.hadCorruptData).toBe(false);
+  });
+
+  it("throwing storage and null storage -> neither flag (absent)", () => {
+    const throwing: SaveStorageLike = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    const fromThrowing = createSaveStore(throwing);
+    expect(fromThrowing.hadSavedData).toBe(false);
+    expect(fromThrowing.hadCorruptData).toBe(false);
+    const fromNull = createSaveStore(null);
+    expect(fromNull.hadSavedData).toBe(false);
+    expect(fromNull.hadCorruptData).toBe(false);
+  });
+
+  it("corrupt store recovers on next genuine write as a valid save", () => {
+    const storage = makeFakeStorage({ "tandem.v1": "{invalid json" });
+    const store = createSaveStore(storage);
+    expect(store.hadCorruptData).toBe(true);
+    store.updateSettings({ volume: 0.3, muted: false });
+    const parsed = JSON.parse(storage.map.get("tandem.v1")!);
+    expect(parsed.settings).toEqual({ volume: 0.3, muted: false });
+    const second = createSaveStore(storage);
+    expect(second.hadSavedData).toBe(true);
+    expect(second.hadCorruptData).toBe(false);
+    expect(second.get().settings.volume).toBe(0.3);
+  });
+});
+
 describe("per-field sanitization", () => {
   it("short stars padded, long truncated", () => {
     expect(sanitizeSave({ stars: [1, 2] }).stars).toEqual([1, 2, 0, 0, 0, 0, 0, 0, 0, 0]);

@@ -26,6 +26,7 @@ export interface SaveStorageLike {
 
 export interface SaveStore {
   readonly hadSavedData: boolean;
+  readonly hadCorruptData: boolean;
   get(): SaveV1;
   updateSettings(
     settings: { volume: number; muted: boolean },
@@ -201,10 +202,15 @@ export function createSaveStore(storage?: SaveStorageLike | null): SaveStore {
   // whose finale progress derives the mutator unlock while the stored
   // flag is not true is persisted once, sanitized, so the derived
   // `unlocks.mutators: true` is what a reload reads from tandem.v1.
-  // Fresh and corrupt saves still write nothing at boot. hadSavedData
-  // is true only when a parseable object was stored, so callers can
-  // tell migrated/fresh state apart from a real v1 save.
+  // Fresh and corrupt saves still write nothing at boot. Three
+  // states: hadSavedData only when a parseable plain-object v1 was
+  // stored; hadCorruptData only when a v1 value was present but
+  // unusable (unparseable or a non-object root) — a corrupt save
+  // resets to fresh defaults (PRD §9) rather than adopting any
+  // legacy snapshot; both false when absent (or storage unavailable/
+  // throwing), the only case where legacy migration applies.
   let hadSavedData = false;
+  let hadCorruptData = false;
   let needsDerivedUnlockPersist = false;
   let current: SaveV1 = createFreshSave();
   if (resolved) {
@@ -226,9 +232,12 @@ export function createSaveStore(storage?: SaveStorageLike | null): SaveStore {
           if (current.unlocks.mutators && rawUnlocks.mutators !== true) {
             needsDerivedUnlockPersist = true;
           }
+        } else {
+          hadCorruptData = true;
         }
       } catch {
         // Corrupt JSON: keep the fresh in-memory save.
+        hadCorruptData = true;
       }
     }
   }
@@ -241,6 +250,7 @@ export function createSaveStore(storage?: SaveStorageLike | null): SaveStore {
 
   return {
     hadSavedData,
+    hadCorruptData,
     get(): SaveV1 {
       return cloneSave(current);
     },
