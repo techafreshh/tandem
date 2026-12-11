@@ -267,8 +267,9 @@ describe("role sources", () => {
       clock: 0,
       sample: vi.fn(() => idle),
       handleWorldEvent: vi.fn(),
+      clearJumpTimers: vi.fn(),
       reset: vi.fn(),
-    } as unknown as BotPartner;
+    } satisfies BotPartner;
     expect(() =>
       createRoleSource("steer", { kind: "human", player: 1 }, undefined, partner),
     ).toThrow(
@@ -291,8 +292,9 @@ describe("role sources", () => {
       clock: 0,
       sample: vi.fn(() => partnerOutput),
       handleWorldEvent: vi.fn(),
+      clearJumpTimers: vi.fn(),
       reset: vi.fn(),
-    } as unknown as BotPartner;
+    } satisfies BotPartner;
     const source = createRoleSource(
       "hop",
       { kind: "bot" },
