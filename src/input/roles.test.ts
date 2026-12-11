@@ -3,6 +3,7 @@ import type { RoleInput } from "../physics/body";
 import { createKeyboardState, keyDownState, keyUpState } from "./keyboard";
 import {
   claimRole,
+  claimRoleWithBaseline,
   cloneRoleAssignments,
   combineRoleInputs,
   createRoleAssignments,
@@ -64,6 +65,30 @@ describe("claim state machine", () => {
     expect(assignments.soloBoth).toBe(false);
   });
 
+  it("post-swap STEER-bot/HOP-P1: claiming STEER is solo-both for P1", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "steer");
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "bot" });
+    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
+    claimRole(assignments, "steer");
+    expect(assignments.steer).toEqual({ kind: "human", player: 1 });
+    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
+    expect(assignments.soloBoth).toBe(true);
+  });
+
+  it("post-swap STEER-P2/HOP-bot: claiming HOP is solo-both for P2", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "hop");
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "human", player: 2 });
+    expect(assignments.hop).toEqual({ kind: "bot" });
+    claimRole(assignments, "hop");
+    expect(assignments.steer).toEqual({ kind: "human", player: 2 });
+    expect(assignments.hop).toEqual({ kind: "human", player: 2 });
+    expect(assignments.soloBoth).toBe(true);
+  });
+
   it("re-claiming a claimed role is a no-op", () => {
     const assignments = createRoleAssignments();
     claimRole(assignments, "hop");
@@ -80,6 +105,39 @@ describe("claim state machine", () => {
     expect(solo.hop).toEqual({ kind: "human", player: 1 });
     expect(solo.steer).toEqual({ kind: "human", player: 1 });
     expect(solo.soloBoth).toBe(true);
+  });
+});
+
+describe("claimRoleWithBaseline (restart owners)", () => {
+  it("no-op keypress after a swap does not corrupt the restart baseline", () => {
+    const assignments = createRoleAssignments();
+    let baseline = cloneRoleAssignments(assignments);
+    baseline = claimRoleWithBaseline(assignments, "hop", baseline);
+    baseline = claimRoleWithBaseline(assignments, "steer", baseline);
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "human", player: 2 });
+    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
+    // Ordinary play taps both owned roles: no-op claims, baseline intact.
+    baseline = claimRoleWithBaseline(assignments, "hop", baseline);
+    baseline = claimRoleWithBaseline(assignments, "steer", baseline);
+    // Restart restores the baseline (pre-swap) owners.
+    const restored = cloneRoleAssignments(baseline);
+    expect(restored.steer).toEqual({ kind: "human", player: 1 });
+    expect(restored.hop).toEqual({ kind: "human", player: 2 });
+    expect(restored.soloBoth).toBe(false);
+  });
+
+  it("a genuine claim of an unclaimed role refreshes the baseline", () => {
+    const assignments = createRoleAssignments();
+    let baseline = cloneRoleAssignments(assignments);
+    baseline = claimRoleWithBaseline(assignments, "steer", baseline);
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "bot" });
+    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
+    baseline = claimRoleWithBaseline(assignments, "steer", baseline);
+    expect(baseline.steer).toEqual({ kind: "human", player: 1 });
+    expect(baseline.hop).toEqual({ kind: "human", player: 1 });
+    expect(baseline.soloBoth).toBe(true);
   });
 });
 

@@ -11,7 +11,7 @@ import {
   steerAxis,
 } from "./input/keyboard";
 import {
-  claimRole,
+  claimRoleWithBaseline,
   cloneRoleAssignments,
   combineRoleInputs,
   createRoleAssignments,
@@ -320,8 +320,14 @@ attachKeyboard(window, keyboard, {
     audio.unlock();
   },
   onClaim: (role) => {
-    claimRole(assignments, role);
-    baselineAssignments = cloneRoleAssignments(assignments);
+    // Keydowns fire onClaim even when the role is already owned (a no-op
+    // claim); only a genuine claim may refresh the restart baseline, or
+    // ordinary post-swap play would bake the swapped owners into it.
+    baselineAssignments = claimRoleWithBaseline(
+      assignments,
+      role,
+      baselineAssignments,
+    );
     rebuildRoleSources();
     lobby.update(assignments);
   },
