@@ -37,6 +37,7 @@ import { updateToysVisual } from "./render/toys";
 import { createSaveStore, type SaveV1 } from "./save/save";
 import { mountHud } from "./ui/hud";
 import { mountLobby } from "./ui/lobby";
+import { isRoomUnlocked, mountMap } from "./ui/map";
 import {
   modeAfterPauseToggle,
   mountPause,
@@ -68,6 +69,10 @@ declare global {
         soloBoth: boolean;
         gameMode: GameMode;
         paused: boolean;
+        mapOpen: boolean;
+        currentRoomIndex: number;
+        roomIndex: number;
+        roomNumber: number;
         runTime: number;
         stars: number;
         audioMuted: boolean;
@@ -110,6 +115,8 @@ declare global {
       getCannons: () => WorldSnapshot["cannons"];
       getSave: () => SaveV1;
       getAudioState: () => AudioSnapshot;
+      openMap: () => void;
+      startRoom: (roomIndex: number) => void;
       toggleMute: () => boolean;
       setMuted: (muted: boolean) => void;
       setVolume: (volume: number) => void;
@@ -133,7 +140,7 @@ const lobby = mountLobby(assignments);
 let mode: GameMode = "room";
 let runTimeSeconds = 0;
 let starsCollected = 0;
-const CURRENT_ROOM_INDEX = 0;
+let currentRoomIndex = 0;
 let accumulator = 0;
 let elapsed = 0;
 
@@ -141,9 +148,12 @@ const hud = mountHud();
 const pause = mountPause({
   onResume: () => closePause(),
   onRestart: () => resetRun(),
-  onQuit: () => resetRun(),
+  onQuit: () => openMap(),
 });
-const results = mountResults({ onPlayAgain: () => resetRun() });
+const results = mountResults({
+  onPlayAgain: () => resetRun(),
+  onMap: () => openMap(),
+});
 
 // Save store constructs first (issue #8): a real tandem.v1 save wins as
 // the audio initial settings; otherwise audio's legacy/default snapshot
@@ -168,6 +178,11 @@ audio.subscribe((snapshot) => {
 window.__tandemAudioEvents = audio.events;
 mountAudioControls(audio);
 
+const campaignMap = mountMap({
+  onStartRoom: (roomIndex) => startRoom(roomIndex),
+  onOpenMap: () => openMap(),
+});
+
 function closePause(): void {
   mode = "room";
   accumulator = 0;
@@ -188,6 +203,22 @@ function handlePauseToggle(): void {
   }
 }
 
+function openMap(): void {
+  mode = "map";
+  clearKeyboardState(keyboard);
+  accumulator = 0;
+  pause.setOpen(false);
+  results.hide();
+  campaignMap.show(saveStore.get());
+}
+
+function startRoom(roomIndex: number): void {
+  if (!isRoomUnlocked(saveStore.get(), roomIndex)) return;
+  currentRoomIndex = roomIndex;
+  campaignMap.hide();
+  resetRun();
+}
+
 function resetRun(): void {
   resetWorldState(world, state);
   resetBodyForRestart(state);
@@ -196,6 +227,7 @@ function resetRun(): void {
   accumulator = 0;
   clearKeyboardState(keyboard);
   pause.setOpen(false);
+  campaignMap.hide();
   results.hide();
   mode = "room";
   hud.update({
@@ -284,6 +316,10 @@ window.__tandem = {
     soloBoth: assignments.soloBoth,
     gameMode: mode,
     paused: mode === "paused",
+    mapOpen: mode === "map",
+    currentRoomIndex,
+    roomIndex: currentRoomIndex,
+    roomNumber: currentRoomIndex + 1,
     runTime: runTimeSeconds,
     stars: starsCollected,
     audioMuted: audioState.muted,
@@ -316,6 +352,8 @@ window.__tandem = {
   setBodyPosition: teleportBody,
   debugTeleport: teleportBody,
   resetRun: () => resetRun(),
+  openMap: () => openMap(),
+  startRoom: (roomIndex: number) => startRoom(roomIndex),
   getWorld: () => worldSnapshot(world),
   getPlatforms: () => worldSnapshot(world).platforms,
   getSpikes: () => worldSnapshot(world).spikes,
@@ -382,11 +420,12 @@ function animate(now: number): void {
   if (inRoom && state.clear) {
     mode = "results";
     // Progress save trigger: preserve-max stars / preserve-min time.
-    saveStore.recordRoomClear(CURRENT_ROOM_INDEX, starsCollected, runTimeSeconds);
+    saveStore.recordRoomClear(currentRoomIndex, starsCollected, runTimeSeconds);
     results.show({
       timeSeconds: runTimeSeconds,
       deaths: state.deaths,
       stars: starsCollected,
+      roomNumber: currentRoomIndex + 1,
     });
   }
 

@@ -10,4 +10,8 @@ describe("modeAfterPauseToggle", () => {
   it("leaves results unchanged", () => {
     expect(modeAfterPauseToggle("results")).toBe("results");
   });
+
+  it("leaves map unchanged", () => {
+    expect(modeAfterPauseToggle("map")).toBe("map");
+  });
 });

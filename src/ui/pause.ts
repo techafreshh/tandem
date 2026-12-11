@@ -1,6 +1,6 @@
-export type GameMode = "room" | "paused" | "results";
+export type GameMode = "room" | "paused" | "results" | "map";
 
-/** Esc/P cycles room <-> paused; results is left alone (Play again exits it). */
+/** Esc/P cycles room <-> paused; results and map are left alone. */
 export function modeAfterPauseToggle(mode: GameMode): GameMode {
   switch (mode) {
     case "room":
@@ -9,6 +9,8 @@ export function modeAfterPauseToggle(mode: GameMode): GameMode {
       return "room";
     case "results":
       return "results";
+    case "map":
+      return "map";
   }
 }
 

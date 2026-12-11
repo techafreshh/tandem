@@ -174,6 +174,73 @@
         opacity: 0.45;
         cursor: default;
       }
+      #map-open {
+        top: 138px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 10px 16px;
+        font-family: system-ui, sans-serif;
+        font-size: 18px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #26221c;
+        background: #fff8e7;
+        border: 3px solid #26221c;
+        border-radius: 8px;
+        cursor: pointer;
+        pointer-events: auto;
+        z-index: 5;
+      }
+      #map-open:focus-visible {
+        outline: 3px solid #29b6f6;
+        outline-offset: 2px;
+      }
+      #campaign-map {
+        width: min(780px, 94vw);
+        z-index: 6;
+      }
+      .map-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .map-tile {
+        margin-top: 0;
+        padding: 8px 6px;
+      }
+      .map-tile .map-tile-number,
+      .map-tile .map-tile-name,
+      .map-tile .map-tile-stars,
+      .map-tile .map-tile-time,
+      .map-tile .map-tile-lock {
+        display: block;
+        text-align: center;
+      }
+      .map-tile-number {
+        font-size: 22px;
+        font-weight: 900;
+      }
+      .map-tile-name {
+        font-size: 16px;
+        font-weight: 800;
+      }
+      .map-tile-stars {
+        font-size: 18px;
+        letter-spacing: 0.08em;
+      }
+      .map-tile-time {
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .map-tile-lock {
+        font-size: 13px;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+      }
+      .map-tile.is-locked {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
       #audio-controls {
         top: 16px;
         right: 16px;
@@ -220,6 +287,7 @@
     <canvas id="game-canvas"></canvas>
     <div id="title" class="overlay">TANDEM</div>
     <div id="press-to-play" class="overlay">PRESS TO PLAY</div>
+    <button type="button" id="map-open" class="overlay">Campaign map</button>
     <div class="overlay cabinet cabinet-steer-wrap">
       <div id="cabinet-steer" class="cabinet-status">BOT — STEER</div>
       <div class="cabinet-hint">A / D or ← →</div>
@@ -249,13 +317,18 @@
       <button type="button" id="pause-mutators" disabled>Mutators</button>
       <button type="button" id="pause-quit">Quit to map</button>
     </div>
+    <div id="campaign-map" class="overlay panel" hidden>
+      <div class="panel-title">CAMPAIGN MAP</div>
+      <div id="campaign-map-tiles" class="map-grid"></div>
+    </div>
     <div id="results-card" class="overlay panel" hidden>
-      <div class="panel-title">ROOM 1 CLEAR</div>
+      <div id="results-title" class="panel-title">ROOM 1 CLEAR</div>
       <div id="results-rank">CERTIFIED DISASTER</div>
       <div id="results-time" class="panel-stat">TIME: 0:00.0</div>
       <div id="results-deaths" class="panel-stat">DEATHS: 0</div>
       <div id="results-stars" class="panel-stat">STARS: 0/3</div>
       <button type="button" id="results-restart">Play again</button>
+      <button type="button" id="results-map">Campaign map</button>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
