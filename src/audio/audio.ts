@@ -40,6 +40,7 @@ export const MUSIC_MELODY: (number | null)[] = [
   79, null, 74, null, 71, 74, 79, null,
 ];
 
+/** "muted" means zero effective gain — muted or volume 0 (issue #33). */
 export type MusicState = "idle" | "running" | "muted" | "unavailable";
 
 export interface AudioSnapshot {
@@ -49,9 +50,10 @@ export interface AudioSnapshot {
   available: boolean;
   muted: boolean;
   volume: number;
-  /** Effective master gain: 0 while muted, otherwise the volume. */
+  /** Effective master gain: 0 while muted or at volume 0, otherwise the volume. */
   masterGain: number;
   musicPlaying: boolean;
+  /** "muted" when effective gain is 0 — muted or volume 0 (issue #33). */
   musicState: MusicState;
   ctxState: string;
   audioSource: AudioSource;
@@ -295,7 +297,7 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
       ? "unavailable"
       : !unlocked
         ? "idle"
-        : muted
+        : effectiveGain() <= 0
           ? "muted"
           : musicPlaying
             ? "running"
