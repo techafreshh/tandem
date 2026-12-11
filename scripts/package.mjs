@@ -12,7 +12,7 @@
 //   - Fixed DOS timestamp 1980-01-01 (date 0x21, time 0) so the committed
 //     zip is byte-deterministic across rebuilds with identical content.
 
-import { deflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import {
   existsSync,
   mkdirSync,
@@ -178,6 +178,144 @@ export function createZip(entries) {
   eocd.writeUInt16LE(0, 20); // comment length
 
   return Buffer.concat([...localChunks, centralDirectory, eocd]);
+}
+
+function corruptZip(detail) {
+  return new Error(
+    `tandem.zip: ${detail} - not a readable zip archive; run "npm run build" to regenerate it`,
+  );
+}
+
+/**
+ * Parse a zip written by `createZip` back into [{ name, data }] entries
+ * (data as Buffer, archive order). Scope is exactly what `createZip`
+ * writes: deflate entries, no zip64, no data descriptors. Throws an
+ * `Error` naming the structural problem on any malformed input.
+ */
+export function readZipEntries(input) {
+  const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input);
+  if (buffer.length < 22) {
+    throw corruptZip("archive is too short to hold an end-of-central-directory record");
+  }
+
+  // Locate the EOCD record by scanning back from the end of the archive.
+  let eocd = -1;
+  for (let i = buffer.length - 22; i >= 0; i--) {
+    if (buffer.readUInt32LE(i) === EOCD_SIG) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) {
+    throw corruptZip("end-of-central-directory record not found");
+  }
+
+  const count = buffer.readUInt16LE(eocd + 10);
+  const cdSize = buffer.readUInt32LE(eocd + 12);
+  const cdOffset = buffer.readUInt32LE(eocd + 16);
+  if (cdOffset > eocd || cdSize > eocd - cdOffset) {
+    throw corruptZip("central directory extends past the end of the archive");
+  }
+
+  const entries = [];
+  let pos = cdOffset;
+  for (let i = 0; i < count; i++) {
+    if (pos + 46 > buffer.length) {
+      throw corruptZip("central directory is truncated");
+    }
+    if (buffer.readUInt32LE(pos) !== CENTRAL_SIG) {
+      throw corruptZip(`bad central directory signature at offset ${pos}`);
+    }
+    const method = buffer.readUInt16LE(pos + 10);
+    const crc = buffer.readUInt32LE(pos + 16);
+    const compressedSize = buffer.readUInt32LE(pos + 20);
+    const uncompressedSize = buffer.readUInt32LE(pos + 24);
+    const nameLength = buffer.readUInt16LE(pos + 28);
+    const extraLength = buffer.readUInt16LE(pos + 30);
+    const commentLength = buffer.readUInt16LE(pos + 32);
+    const localOffset = buffer.readUInt32LE(pos + 42);
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localOffset === 0xffffffff) {
+      throw corruptZip("zip64 entries are not supported");
+    }
+    if (method !== METHOD_DEFLATE) {
+      throw corruptZip(`unsupported compression method ${method} (only deflate is written by createZip)`);
+    }
+    const nameStart = pos + 46;
+    const nameEnd = nameStart + nameLength;
+    if (nameEnd + extraLength + commentLength > buffer.length) {
+      throw corruptZip("central directory entry name is truncated");
+    }
+    const name = buffer.toString("utf8", nameStart, nameEnd);
+
+    if (localOffset + 30 > buffer.length) {
+      throw corruptZip(`local header for entry "${name}" is truncated`);
+    }
+    if (buffer.readUInt32LE(localOffset) !== LOCAL_SIG) {
+      throw corruptZip(`bad local header signature for entry "${name}" at offset ${localOffset}`);
+    }
+    const localNameLength = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > buffer.length) {
+      throw corruptZip(`entry "${name}" data is truncated`);
+    }
+
+    let data;
+    try {
+      data = inflateRawSync(buffer.subarray(dataStart, dataEnd));
+    } catch (error) {
+      throw corruptZip(
+        `entry "${name}" cannot be inflated (${error instanceof Error ? error.message : String(error)})`,
+      );
+    }
+    if (data.length !== uncompressedSize) {
+      throw corruptZip(
+        `entry "${name}" inflated to ${data.length} bytes, expected ${uncompressedSize}`,
+      );
+    }
+    if (crc32(data) !== crc) {
+      throw corruptZip(`entry "${name}" fails its CRC check`);
+    }
+    entries.push({ name, data });
+    pos = nameEnd + extraLength + commentLength;
+  }
+  if (pos !== cdOffset + cdSize) {
+    throw corruptZip("central directory size does not match the end-of-central-directory record");
+  }
+  return entries;
+}
+
+function entryDataToBuffer(data) {
+  return Buffer.isBuffer(data)
+    ? data
+    : typeof data === "string"
+      ? Buffer.from(data, "utf8")
+      : Buffer.from(data);
+}
+
+/**
+ * Diff two entry lists ([{ name, data }]) by name and inflated content.
+ * Returns problem strings sorted by entry name; empty when identical.
+ */
+export function findZipDifferences(committedEntries, freshEntries) {
+  const committed = new Map(
+    committedEntries.map((entry) => [entry.name, entryDataToBuffer(entry.data)]),
+  );
+  const fresh = new Map(
+    freshEntries.map((entry) => [entry.name, entryDataToBuffer(entry.data)]),
+  );
+  const problems = [];
+  for (const name of [...new Set([...committed.keys(), ...fresh.keys()])].sort()) {
+    if (!committed.has(name)) {
+      problems.push(`entry "${name}" is missing from tandem.zip`);
+    } else if (!fresh.has(name)) {
+      problems.push(`entry "${name}" is not in a fresh build`);
+    } else if (!committed.get(name).equals(fresh.get(name))) {
+      problems.push(`entry "${name}" content differs from a fresh build`);
+    }
+  }
+  return problems;
 }
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
