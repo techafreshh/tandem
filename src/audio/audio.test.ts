@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  AUDIO_SOURCE,
+  BUNDLED_AUDIO_FILES,
   createAudioSystem,
   mountAudioControls,
   MUSIC_MELODY,
@@ -658,6 +660,71 @@ describe("mountAudioControls", () => {
     expect(() => mountAudioControls(h.audio, makeFakeDoc({}))).toThrow(
       "audio element missing: #audio-mute",
     );
+    h.audio.dispose();
+  });
+});
+
+describe("synth-only gate (issue #17)", () => {
+  it("snapshot reports synth-only and matches the gate constants", () => {
+    const h = makeHarness();
+    const snapshot = h.audio.getState();
+    expect(snapshot.audioSource).toBe("synth-only");
+    expect(snapshot.audioSource).toBe(AUDIO_SOURCE);
+    expect(snapshot.synthOnly).toBe(true);
+    expect(snapshot.synthOnly).toBe(BUNDLED_AUDIO_FILES.length === 0);
+    expect(snapshot.bundledAudioAssets).toEqual([]);
+    expect(snapshot.bundledAudioAssets).toEqual([...BUNDLED_AUDIO_FILES]);
+    h.audio.dispose();
+  });
+
+  it("snapshot bundled assets are a copy, not the constant", () => {
+    const h = makeHarness();
+    h.audio.getState().bundledAudioAssets.push("bogus.mp3");
+    expect(h.audio.getState().bundledAudioAssets).toEqual([]);
+    expect(BUNDLED_AUDIO_FILES).toEqual([]);
+    h.audio.dispose();
+  });
+
+  it("star world event logs ding and schedules sound", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    const before = ctx.oscillators.length + ctx.sources.length;
+    expect(() =>
+      h.audio.handleWorldEvent({ type: "star", starId: "s1", x: 0, y: 0, stars: 1 }),
+    ).not.toThrow();
+    expect(h.audio.events).toContain("ding");
+    expect(ctx.oscillators.length + ctx.sources.length).toBeGreaterThan(before);
+    h.audio.dispose();
+  });
+
+  it("missing-assets fallback: SFX and star still trigger, schedule, and never throw", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    const scheduled = () => ctx.oscillators.length + ctx.sources.length;
+    const cases: [string, () => void][] = [
+      ["boing", () => h.audio.playBoing()],
+      ["splat", () => h.audio.playSplat()],
+      ["pop", () => h.audio.playPop()],
+      [
+        "ding",
+        () =>
+          h.audio.handleWorldEvent({
+            type: "star",
+            starId: "s1",
+            x: 0,
+            y: 0,
+            stars: 1,
+          }),
+      ],
+    ];
+    for (const [name, trigger] of cases) {
+      const before = scheduled();
+      expect(() => trigger()).not.toThrow();
+      expect(h.audio.events).toContain(name);
+      expect(scheduled()).toBeGreaterThan(before);
+    }
     h.audio.dispose();
   });
 });

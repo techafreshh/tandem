@@ -7,9 +7,17 @@ import type { WorldEvent } from "../physics/world";
  * unlock() on the first user gesture, so the first frame draws before any
  * audio exists; every entry point is a silent no-op when audio (or storage,
  * or speech) is unavailable.
+ *
+ * Audio polish gate (#17): ships synth-only. `BUNDLED_AUDIO_FILES` is empty
+ * on purpose — see `CREDITS`. Clips may join only after passing the licence
+ * gate, and the synthesized fallback below always remains.
  */
 
 export const DEFAULT_VOLUME = 0.8;
+/** Gate #17 ships synth-only: no bundled clips, so no runtime clip loading exists to fail. */
+export const BUNDLED_AUDIO_FILES: readonly string[] = [];
+export const AUDIO_SOURCE = "synth-only" as const;
+export type AudioSource = typeof AUDIO_SOURCE;
 export const MUSIC_BPM = 132;
 export const MUSIC_STEP_COUNT = 32;
 const MUSIC_GAIN = 0.45;
@@ -43,6 +51,9 @@ export interface AudioSnapshot {
   musicPlaying: boolean;
   musicState: MusicState;
   ctxState: string;
+  audioSource: AudioSource;
+  synthOnly: boolean;
+  bundledAudioAssets: string[];
 }
 
 export interface StorageLike {
@@ -285,6 +296,10 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
       musicPlaying,
       musicState,
       ctxState,
+      audioSource: AUDIO_SOURCE,
+      synthOnly: BUNDLED_AUDIO_FILES.length === 0,
+      // Copy, never the constant itself, so a snapshot cannot alias it.
+      bundledAudioAssets: [...BUNDLED_AUDIO_FILES],
     };
   }
 
