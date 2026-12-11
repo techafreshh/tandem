@@ -66,6 +66,17 @@ import {
   mountPause,
   type GameMode,
 } from "./ui/pause";
+import {
+  createMutatorSettings,
+  gravityMultiplierFor,
+  hasAnyMutator,
+  mirroredAxis,
+  resolveMutatorId,
+  setMutatorEnabled,
+  toggleMutator,
+  type MutatorId,
+  type MutatorSettings,
+} from "./mutators/mutators";
 import { mountResults } from "./ui/results";
 import {
   applyBubbleWrap,
@@ -241,6 +252,18 @@ declare global {
         p2JumpHeld: boolean;
         p1JumpPressed: boolean;
         p2JumpPressed: boolean;
+        mutators: MutatorSettings;
+        activeMutators: MutatorSettings;
+        mutatorSettings: MutatorSettings;
+        mutatorsUnlocked: boolean;
+        mutatorsLocked: boolean;
+        lowGravity: boolean;
+        slipperyFloor: boolean;
+        mirroredControls: boolean;
+        giantHead: boolean;
+        gravityMultiplier: number;
+        headScale: number;
+        giantHeadScale: number;
       } & Omit<WorldSnapshot, "stars">;
       getRenderState: () => {
         blobScaleX: number;
@@ -276,6 +299,9 @@ declare global {
         p2SplatTimer: number;
         p1SplatActive: boolean;
         p1SplatTimer: number;
+        giantHead: boolean;
+        headScale: number;
+        giantHeadScale: number;
       };
       getStepCount: () => number;
       teleport: (x: number, y: number) => void;
@@ -312,6 +338,13 @@ declare global {
       setMuted: (muted: boolean) => void;
       setVolume: (volume: number) => void;
       unlockAudio: () => void;
+      getMutators: () => MutatorSettings;
+      getMutatorSettings: () => MutatorSettings;
+      setMutator: (id: MutatorId, enabled: boolean) => MutatorSettings;
+      toggleMutator: (id: MutatorId) => MutatorSettings;
+      openPause: () => void;
+      closePause: () => void;
+      togglePause: () => void;
     };
   }
 }
@@ -359,6 +392,9 @@ let starsCollected = 0;
 let currentRoomIndex = 0;
 let accumulator = 0;
 let elapsed = 0;
+// Party mutators (#16): session-only toggles, never persisted; they
+// survive restarts/room changes until switched off or reload.
+let activeMutators: MutatorSettings = createMutatorSettings();
 
 const hud = mountHud();
 const pause = mountPause({
@@ -371,6 +407,7 @@ const pause = mountPause({
     else resetRun();
   },
   onQuit: () => openMap(),
+  onMutatorToggle: (id) => handleMutatorToggle(id),
 });
 const results = mountResults({
   onPlayAgain: () => {
@@ -400,6 +437,7 @@ if (!saveStore.hadSavedData) {
 audio.subscribe((snapshot) => {
   saveStore.updateSettings({ volume: snapshot.volume, muted: snapshot.muted });
 });
+syncPauseMutators();
 window.__tandemAudioEvents = audio.events;
 mountAudioControls(audio);
 
@@ -420,6 +458,38 @@ const campaignMap = mountMap({
   onOpenMap: () => openMap(),
 });
 
+/** Pushes the save unlock flag + session toggles into the pause UI. */
+function syncPauseMutators(): void {
+  pause.setMutatorsUnlocked(saveStore.get().unlocks.mutators === true);
+  pause.syncMutators(activeMutators);
+}
+
+/** Toggles are inert while locked; returns the (unchanged) settings. */
+function applyMutatorToggle(idInput: MutatorId | string): MutatorSettings {
+  if (saveStore.get().unlocks.mutators !== true) return { ...activeMutators };
+  const id = resolveMutatorId(idInput);
+  if (id === null) return { ...activeMutators };
+  activeMutators = toggleMutator(activeMutators, id);
+  syncPauseMutators();
+  return { ...activeMutators };
+}
+
+function applyMutatorSet(
+  idInput: MutatorId | string,
+  enabled: boolean,
+): MutatorSettings {
+  if (saveStore.get().unlocks.mutators !== true) return { ...activeMutators };
+  const id = resolveMutatorId(idInput);
+  if (id === null) return { ...activeMutators };
+  activeMutators = setMutatorEnabled(activeMutators, id, enabled === true);
+  syncPauseMutators();
+  return { ...activeMutators };
+}
+
+function handleMutatorToggle(id: MutatorId): void {
+  applyMutatorToggle(id);
+}
+
 function closePause(): void {
   mode = "room";
   accumulator = 0;
@@ -434,6 +504,9 @@ function handlePauseToggle(): void {
     mode = "paused";
     clearKeyboardState(keyboard);
     accumulator = 0;
+    // Re-sync at open so a campaign finished this session unlocks the
+    // mutators immediately, without a reload.
+    syncPauseMutators();
     pause.setOpen(true);
   } else {
     closePause();
@@ -996,6 +1069,20 @@ window.__tandem = {
     save,
     savedStars: save.stars,
     bestTimes: save.bestTimes,
+    // Party mutators (#16): session toggles + effective physics/render
+    // values (versus is unaffected, so its multiplier reads 1).
+    mutators: { ...activeMutators },
+    activeMutators: { ...activeMutators },
+    mutatorSettings: { ...activeMutators },
+    mutatorsUnlocked: save.unlocks.mutators === true,
+    mutatorsLocked: save.unlocks.mutators !== true,
+    lowGravity: activeMutators.lowGravity,
+    slipperyFloor: activeMutators.slipperyFloor,
+    mirroredControls: activeMutators.mirroredControls,
+    giantHead: activeMutators.giantHead,
+    gravityMultiplier: inVersus ? 1 : gravityMultiplierFor(activeMutators),
+    headScale: blob.headScale,
+    giantHeadScale: blob.headScale,
     // Versus (#15): added after the world snapshot spread so neither the
     // body nor the world fields above can clobber the match surface.
     versusActive: inVersus,
@@ -1078,6 +1165,9 @@ window.__tandem = {
     p2SplatTimer: p2Blob.splatTimer,
     p1SplatActive: blob.splatActive,
     p1SplatTimer: blob.splatTimer,
+    giantHead: !inVersus && activeMutators.giantHead,
+    headScale: blob.headScale,
+    giantHeadScale: blob.headScale,
   }),
   getStepCount: () => state.stepCount,
   teleport: teleportBody,
@@ -1114,6 +1204,15 @@ window.__tandem = {
   setMuted: (muted: boolean) => audio.setMuted(muted),
   setVolume: (volume: number) => audio.setVolume(volume),
   unlockAudio: () => audio.unlock(),
+  getMutators: () => ({ ...activeMutators }),
+  getMutatorSettings: () => ({ ...activeMutators }),
+  setMutator: (id: MutatorId, enabled: boolean) => applyMutatorSet(id, enabled),
+  toggleMutator: (id: MutatorId) => applyMutatorToggle(id),
+  openPause: () => {
+    if (mode === "room") handlePauseToggle();
+  },
+  closePause: () => closePause(),
+  togglePause: () => handlePauseToggle(),
 };
 
 let lastTime = performance.now();
@@ -1151,10 +1250,20 @@ function animate(now: number): void {
       );
       const steerInput = steerSource.sample(observation);
       const hopInput = hopSource.sample(observation);
-      lastSteerInput = steerInput;
+      // Mirrored Controls (#16): invert the sampled STEER axis once,
+      // whoever owns it, so `__tandem` axis fields and pupil gaze
+      // report the direction actually travelled.
+      const effectiveSteerInput: RoleInput = {
+        ...steerInput,
+        axis: mirroredAxis(steerInput.axis, activeMutators.mirroredControls),
+      };
+      lastSteerInput = effectiveSteerInput;
       lastHopInput = hopInput;
-      const input = combineRoleInputs(steerInput, hopInput);
-      const events = stepWorld(world, state, input, TUNING.SIM_DT);
+      const input = combineRoleInputs(effectiveSteerInput, hopInput);
+      const events = stepWorld(world, state, input, TUNING.SIM_DT, {
+        gravityMultiplier: gravityMultiplierFor(activeMutators),
+        slipperyFloor: activeMutators.slipperyFloor,
+      });
       for (const event of events) {
         toys.handleEvent(event);
         audio.handleWorldEvent(event);
@@ -1192,7 +1301,12 @@ function animate(now: number): void {
 
   const displayAxis = inRoom ? lastSteerInput.axis : 0;
 
-  updateBlobVisual(blob, state, displayAxis, inRoom ? frameSeconds : 0);
+  updateBlobVisual(
+    blob,
+    { ...state, giantHead: !inVersus && activeMutators.giantHead },
+    displayAxis,
+    inRoom ? frameSeconds : 0,
+  );
   if (inVersus) {
     updateBlobVisual(
       p2Blob,
@@ -1221,7 +1335,11 @@ function animate(now: number): void {
   if (inRoom && !inVersus && state.clear) {
     mode = "results";
     // Progress save trigger: preserve-max stars / preserve-min time.
-    saveStore.recordRoomClear(currentRoomIndex, starsCollected, runTimeSeconds);
+    // A mutator run (#16) writes nothing — stars/best times stay put.
+    saveStore.recordRoomClear(currentRoomIndex, starsCollected, runTimeSeconds, {
+      mutatorRun: hasAnyMutator(activeMutators),
+    });
+    syncPauseMutators();
     results.show({
       timeSeconds: runTimeSeconds,
       deaths: state.deaths,

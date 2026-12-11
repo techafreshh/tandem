@@ -226,6 +226,10 @@
         opacity: 0.45;
         cursor: default;
       }
+      .panel button[aria-pressed="true"] {
+        background: #ff2e88;
+        color: #fff8e7;
+      }
       #map-open {
         top: 138px;
         left: 50%;
@@ -424,7 +428,13 @@
       <div class="panel-title">PAUSED</div>
       <button type="button" id="pause-resume">Resume</button>
       <button type="button" id="pause-restart">Restart</button>
-      <button type="button" id="pause-mutators" disabled>Mutators</button>
+      <button type="button" id="pause-mutators" disabled>Mutators 🔒 LOCKED</button>
+      <div id="pause-mutator-options">
+        <button type="button" id="pause-mutator-low-gravity" disabled aria-pressed="false">Low Gravity 🔒 LOCKED</button>
+        <button type="button" id="pause-mutator-slippery-floor" disabled aria-pressed="false">Slippery Floor 🔒 LOCKED</button>
+        <button type="button" id="pause-mutator-mirrored-controls" disabled aria-pressed="false">Mirrored Controls 🔒 LOCKED</button>
+        <button type="button" id="pause-mutator-giant-head" disabled aria-pressed="false">Giant Head 🔒 LOCKED</button>
+      </div>
       <button type="button" id="pause-quit">Quit to map</button>
     </div>
     <div id="campaign-map" class="overlay panel" hidden>
