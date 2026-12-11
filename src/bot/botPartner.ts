@@ -89,6 +89,13 @@ export interface BotPartner {
   readonly clock: number;
   sample: (observation: BotObservation) => RoleInput;
   handleWorldEvent: (event: WorldEvent) => void;
+  /**
+   * Clears pending/hold jump timers (and rearms the sensor) without
+   * barking: `main.ts` calls this on the second active bot partner for
+   * a death another partner already barked at, so both partners drop
+   * their timers on respawn but only one bark is queued.
+   */
+  clearJumpTimers: () => void;
   reset: () => void;
 }
 
@@ -119,9 +126,21 @@ export function createBotPartner(
   let waypointIndex = 0;
   let pendingJumpAt: number | null = null;
   let holdUntil: number | null = null;
-  // The HOP sensor rearms only after a grounded sample with a clear
-  // sensor, so one gap never double-jumps.
+  // The HOP sensor rearms after a grounded sample with a clear sensor,
+  // or after a fired/scheduled jump has fully landed grounded past
+  // BOT_REARM_COOLDOWN_SECONDS — otherwise a short jump landing back
+  // before the same gap (sensor still triggered) would never retry.
   let armed = true;
+  // Clock time the sensor was last disarmed (jump scheduled/fired);
+  // null while armed.
+  let disarmedAt: number | null = null;
+
+  function clearJumpTimers(): void {
+    pendingJumpAt = null;
+    holdUntil = null;
+    armed = true;
+    disarmedAt = null;
+  }
 
   function reset(): void {
     rng = mulberry32(seed);
@@ -131,6 +150,7 @@ export function createBotPartner(
     pendingJumpAt = null;
     holdUntil = null;
     armed = true;
+    disarmedAt = null;
   }
 
   /**
@@ -332,8 +352,7 @@ export function createBotPartner(
     const target = realign(observation);
 
     if (observation.clear) {
-      pendingJumpAt = null;
-      holdUntil = null;
+      clearJumpTimers();
       return { ...IDLE };
     }
 
@@ -365,11 +384,32 @@ export function createBotPartner(
       holdUntil = clock + hold;
       jumpPressed = true;
       armed = false;
+      disarmedAt = clock;
     }
 
     const jumpHeld = holdUntil !== null && clock < holdUntil;
     if (holdUntil !== null && clock >= holdUntil) {
       holdUntil = null;
+    }
+
+    // Rearm after a fired/scheduled jump has fully landed grounded
+    // (pending/hold guards keep this from firing mid-jump): a short
+    // jump that lands before the same obstacle leaves the sensor
+    // triggered, so waiting for a clear sensor would latch forever.
+    // The cooldown is counted from schedule/fire time, so the jump's
+    // airtime normally elapses it before landing and the retry below
+    // is scheduled on the landing sample itself, keeping its delay
+    // inside the reaction band.
+    if (
+      !armed &&
+      observation.grounded &&
+      pendingJumpAt === null &&
+      holdUntil === null &&
+      disarmedAt !== null &&
+      clock - disarmedAt >= TUNING.BOT_REARM_COOLDOWN_SECONDS
+    ) {
+      armed = true;
+      disarmedAt = null;
     }
 
     if (observation.grounded && pendingJumpAt === null && holdUntil === null) {
@@ -380,9 +420,11 @@ export function createBotPartner(
           pendingJumpAt =
             clock + TUNING.BOT_REACTION_MIN_SECONDS + rng() * span;
           armed = false;
+          disarmedAt = clock;
         }
       } else {
         armed = true;
+        disarmedAt = null;
       }
     }
 
@@ -409,10 +451,12 @@ export function createBotPartner(
     },
     handleWorldEvent(event: WorldEvent) {
       if (event.type !== "death") return;
-      pendingJumpAt = null;
-      holdUntil = null;
+      // Rearm on death too: a respawn near an obstacle must not inherit
+      // a disarmed sensor from the jump that preceded the fall.
+      clearJumpTimers();
       onBark?.(DEATH_BARKS[Math.floor(rng() * DEATH_BARKS.length)]);
     },
+    clearJumpTimers,
     reset,
   };
 }

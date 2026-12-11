@@ -141,6 +141,60 @@ describe("HOP bot partner", () => {
     expect(steps).toBeLessThanOrEqual(3600);
   });
 
+  it("retries the gap when a short first jump lands before it and steering resumes", () => {
+    const { world, body } = room1Setup();
+    const hop = createBotPartner("hop");
+    let axis: -1 | 0 | 1 = 1;
+    let releaseSteer = false;
+    let airborneAfterJump = false;
+    let landingStep: number | null = null;
+    let landingX = Number.NaN;
+    let secondJumpStep: number | null = null;
+
+    for (let step = 0; step < 3600 && !body.clear; step++) {
+      if (releaseSteer) axis = 0;
+      if (airborneAfterJump && body.grounded && landingStep === null) {
+        landingStep = step;
+        landingX = body.x;
+        axis = 1;
+        releaseSteer = false;
+      }
+      if (!body.grounded && landingStep === null && releaseSteer) {
+        airborneAfterJump = true;
+      }
+      const hopInput = hop.sample(observe(world, body));
+      if (hopInput.jumpPressed && landingStep === null) {
+        releaseSteer = true;
+      }
+      const events = stepWorld(
+        world,
+        body,
+        { axis, jumpHeld: hopInput.jumpHeld, jumpPressed: hopInput.jumpPressed },
+        DT,
+      );
+      for (const event of events) {
+        if (event.type === "death") hop.handleWorldEvent(event);
+      }
+      if (
+        landingStep !== null &&
+        secondJumpStep === null &&
+        step > landingStep &&
+        body.vy > 0
+      ) {
+        secondJumpStep = step;
+      }
+    }
+
+    expect(landingStep).not.toBeNull();
+    // The short (steer-released) jump lands back west of the gap edge.
+    expect(landingX).toBeLessThan(0.5);
+    expect(secondJumpStep).not.toBeNull();
+    const delay = ((secondJumpStep as number) - (landingStep as number)) * DT;
+    expect(delay).toBeGreaterThanOrEqual(0.12);
+    expect(delay).toBeLessThanOrEqual(0.25);
+    expect(body.clear).toBe(true);
+  });
+
   it("both-bot run also completes Room 1 within 60 s sim time", () => {
     const { world, body } = room1Setup();
     const steer = createBotPartner("steer");
@@ -163,13 +217,80 @@ describe("HOP bot partner", () => {
       );
       for (const event of events) {
         if (event.type === "death") {
+          // Mirror main.ts both-bot routing: one bark, timers cleared
+          // on both partners.
           steer.handleWorldEvent(event);
-          hop.handleWorldEvent(event);
+          hop.clearJumpTimers();
         }
       }
     }
     expect(body.clear).toBe(true);
     expect(steps).toBeLessThanOrEqual(3600);
+  });
+
+  it("both-bot death: exactly one bark and the HOP pending jump is cleared", () => {
+    const { world, body } = room1Setup();
+    const steerBark = vi.fn();
+    const hopBark = vi.fn();
+    const steer = createBotPartner("steer", { onBark: steerBark });
+    const hop = createBotPartner("hop", { onBark: hopBark });
+
+    // Schedule a HOP jump: grounded just inside the gap sensor window.
+    body.x = -1.6;
+    body.y = 0.45;
+    body.grounded = true;
+    body.vx = 8;
+    expect(hop.sample(observe(world, body)).jumpPressed).toBe(false);
+
+    const death: WorldEvent = {
+      type: "death",
+      cause: "fall",
+      x: 0,
+      y: 0,
+      deaths: 1,
+      respawnX: -6,
+      respawnY: 0.45,
+    };
+    // Route exactly as main.ts does when both roles are bot.
+    steer.handleWorldEvent(death);
+    hop.clearJumpTimers();
+    expect(steerBark).toHaveBeenCalledTimes(1);
+    expect(hopBark).not.toHaveBeenCalled();
+
+    // At spawn the cleared pending jump must never fire.
+    body.x = world.def.spawn.x;
+    body.y = world.def.spawn.y;
+    body.vx = 0;
+    body.vy = 0;
+    body.grounded = true;
+    for (let step = 0; step < 60; step++) {
+      const input = hop.sample(observe(world, body));
+      expect(input.jumpPressed).toBe(false);
+      expect(input.jumpHeld).toBe(false);
+      stepWorld(world, body, { axis: 0, jumpHeld: false, jumpPressed: false }, DT);
+    }
+
+    // The sensor is rearmed: back at the gap window a fresh jump is
+    // scheduled and fires inside the reaction band.
+    body.x = -1.6;
+    body.y = 0.45;
+    body.grounded = true;
+    let jumpStep: number | null = null;
+    for (let step = 0; step < 60 && jumpStep === null; step++) {
+      const input = hop.sample(observe(world, body));
+      stepWorld(
+        world,
+        body,
+        { axis: 1, jumpHeld: input.jumpHeld, jumpPressed: input.jumpPressed },
+        DT,
+      );
+      if (input.jumpPressed) jumpStep = step;
+    }
+    expect(jumpStep).not.toBeNull();
+    const delay = (jumpStep as number) * DT;
+    expect(delay).toBeGreaterThanOrEqual(0.12);
+    expect(delay).toBeLessThanOrEqual(0.25);
+    expect(body.vy).toBeGreaterThan(0);
   });
 
   it("barks exactly once per death event and ignores splat/respawn", () => {
@@ -190,6 +311,42 @@ describe("HOP bot partner", () => {
     hop.handleWorldEvent(death);
     expect(onBark).toHaveBeenCalledTimes(1);
     expect(["OUCH!", "SPLAT!", "MY BAD!"]).toContain(onBark.mock.calls[0][0]);
+  });
+
+  it("death rearms the sensor: a respawn at the gap window jumps again in-band", () => {
+    const { world, body } = room1Setup();
+    const hop = createBotPartner("hop");
+    body.x = -1.6;
+    body.y = 0.45;
+    body.grounded = true;
+    body.vx = 8;
+    // Schedule (disarming the sensor), then die before the jump fires.
+    hop.sample(observe(world, body));
+    hop.handleWorldEvent({
+      type: "death",
+      cause: "fall",
+      x: 0,
+      y: 0,
+      deaths: 1,
+      respawnX: -1.6,
+      respawnY: 0.45,
+    });
+
+    let jumpStep: number | null = null;
+    for (let step = 0; step < 60 && jumpStep === null; step++) {
+      const input = hop.sample(observe(world, body));
+      stepWorld(
+        world,
+        body,
+        { axis: 1, jumpHeld: input.jumpHeld, jumpPressed: input.jumpPressed },
+        DT,
+      );
+      if (input.jumpPressed) jumpStep = step;
+    }
+    expect(jumpStep).not.toBeNull();
+    const delay = (jumpStep as number) * DT;
+    expect(delay).toBeGreaterThanOrEqual(0.12);
+    expect(delay).toBeLessThanOrEqual(0.25);
   });
 
   it("reset restores spawn-heading behaviour", () => {

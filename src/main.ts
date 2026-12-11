@@ -531,11 +531,20 @@ function animate(now: number): void {
         toys.handleEvent(event);
         audio.handleWorldEvent(event);
         if (event.type === "death") {
-          // One bark per death, from an active bot partner.
+          // Both active bot partners drop their jump timers on death
+          // (so a pending jump cannot fire at the respawn point), but
+          // only the first one barks: one bark per death.
+          let barked = false;
           if (assignments.steer.kind === "bot") {
             steerBotPartner.handleWorldEvent(event);
-          } else if (assignments.hop.kind === "bot") {
-            hopBotPartner.handleWorldEvent(event);
+            barked = true;
+          }
+          if (assignments.hop.kind === "bot") {
+            if (barked) {
+              hopBotPartner.clearJumpTimers();
+            } else {
+              hopBotPartner.handleWorldEvent(event);
+            }
           }
         }
         if (event.type === "star") starsCollected = event.stars;

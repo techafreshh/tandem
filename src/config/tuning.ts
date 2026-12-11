@@ -59,6 +59,12 @@ export const TUNING = {
   BOT_WAYPOINT_JUMP_MAX_TILES: 2.4,
   BOT_HIGH_TARGET_TILES: 1.2,
   BOT_SPRING_CANCEL_VY: 1.2,
+  // HOP rearm cooldown (#12 repair): counted from when a jump was
+  // scheduled/fired, so a jump's airtime normally elapses it before
+  // landing and the retry delay stays the reaction band above. Must
+  // stay >= BOT_REACTION_MAX_SECONDS so a just-fired jump cannot rearm
+  // while its hold is still the reason the sensor is quiet.
+  BOT_REARM_COOLDOWN_SECONDS: 0.25,
 } as const;
 
 /** Room 1: flat ground with one gap (x 0.5..2.5). */
