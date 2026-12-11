@@ -15,6 +15,11 @@ export const LAND_PLATEAU_SCALE_Y = 0.78;
 export const LAND_PLATEAU_TIME = 0.16;
 export const LAND_RECOVER_TIME = 0.12;
 
+/** Splat envelope: flat-and-wide with popped eyes, easing back to alive. */
+export const SPLAT_FLAT_SCALE_Y = 0.42;
+export const SPLAT_WIDE_SCALE_X = 1.5;
+export const SPLAT_EYE_POP = 1.55;
+
 /** Minimal pose the visual layer reads from the physics body each frame. */
 export interface BlobPose {
   x: number;
@@ -22,6 +27,8 @@ export interface BlobPose {
   vx: number;
   vy: number;
   grounded: boolean;
+  /** Seconds of splat remaining (physics-owned); absent/0 = no splat. */
+  splatTimer?: number;
 }
 
 export interface BlobVisual {
@@ -35,6 +42,8 @@ export interface BlobVisual {
   pupilOffsetY: number;
   prevGrounded: boolean;
   prevVy: number;
+  splatActive: boolean;
+  splatTimer: number;
   jumpAge: number;
   landAge: number;
   runPhase: number;
@@ -107,6 +116,8 @@ export function createBlob(): BlobVisual {
     pupilOffsetY: 0,
     prevGrounded: false,
     prevVy: 0,
+    splatActive: false,
+    splatTimer: 0,
     jumpAge: Number.POSITIVE_INFINITY,
     landAge: Number.POSITIVE_INFINITY,
     runPhase: 0,
@@ -180,7 +191,28 @@ export function updateBlobVisual(
     );
   }
   scaleY = clamp(scaleY, 0.74, 1.2);
-  const scaleX = clamp(1 - (scaleY - 1) * 0.5, 0.85, 1.1);
+  let scaleX = clamp(1 - (scaleY - 1) * 0.5, 0.85, 1.1);
+
+  // Splat (death respawn pop) overrides squash/stretch: flattened wide
+  // with popped eyes while the physics splat timer runs down.
+  const splatRemaining = clamp(
+    (pose.splatTimer ?? 0) / TUNING.SPLAT_TIME,
+    0,
+    1,
+  );
+  visual.splatTimer = pose.splatTimer ?? 0;
+  visual.splatActive = splatRemaining > 0;
+  const eyePop = visual.splatActive
+    ? 1 + (SPLAT_EYE_POP - 1) * splatRemaining
+    : 1;
+  if (visual.splatActive) {
+    const progress = 1 - splatRemaining;
+    scaleY = SPLAT_FLAT_SCALE_Y + (1 - SPLAT_FLAT_SCALE_Y) * progress;
+    scaleX = SPLAT_WIDE_SCALE_X + (1 - SPLAT_WIDE_SCALE_X) * progress;
+  }
+  for (const eye of visual.eyes) {
+    eye.scale.set(EYE_RADIUS * eyePop, EYE_RADIUS * eyePop, 1);
+  }
 
   visual.group.position.set(pose.x, pose.y, 1);
   visual.group.scale.set(scaleX, scaleY, 1);

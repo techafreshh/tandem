@@ -15,13 +15,20 @@ import {
 import {
   createBodyState,
   resetBodyForRestart,
-  stepBody,
   type BodyState,
   type RoleInput,
 } from "./physics/body";
+import {
+  createWorldState,
+  resetWorldState,
+  stepWorld,
+  worldSnapshot,
+  type WorldSnapshot,
+} from "./physics/world";
 import { updateBlobVisual } from "./render/blob";
 import { updateCarnivalBackground } from "./render/carnival";
 import { createScene } from "./render/scene";
+import { updateToysVisual } from "./render/toys";
 import { mountHud } from "./ui/hud";
 import { mountLobby } from "./ui/lobby";
 import {
@@ -46,6 +53,9 @@ declare global {
         scaleY: number;
         pupilOffsetX: number;
         pupilOffsetY: number;
+        splatActive: boolean;
+        splatTimer: number;
+        confettiActive: number;
         steerSource: string;
         hopSource: string;
         soloBoth: boolean;
@@ -53,7 +63,7 @@ declare global {
         paused: boolean;
         runTime: number;
         stars: number;
-      };
+      } & WorldSnapshot;
       getRenderState: () => {
         blobScaleX: number;
         blobScaleY: number;
@@ -67,6 +77,16 @@ declare global {
         canvasClientHeight: number;
       };
       getStepCount: () => number;
+      teleport: (x: number, y: number) => void;
+      setBodyPosition: (x: number, y: number) => void;
+      debugTeleport: (x: number, y: number) => void;
+      resetRun: () => void;
+      getWorld: () => WorldSnapshot;
+      getPlatforms: () => WorldSnapshot["platforms"];
+      getSpikes: () => WorldSnapshot["spikes"];
+      getSprings: () => WorldSnapshot["springs"];
+      getCheckpoints: () => WorldSnapshot["checkpoints"];
+      getCannons: () => WorldSnapshot["cannons"];
     };
   }
 }
@@ -74,8 +94,10 @@ declare global {
 // --- Boot + main loop ------------------------------------------------------
 
 const state: BodyState = createBodyState();
+const world = createWorldState();
 
-const { canvas, renderer, scene, camera, blob, carnival } = createScene();
+const { canvas, renderer, scene, camera, blob, carnival, toys } =
+  createScene(world);
 
 const keyboard = createKeyboardState();
 const assignments = createRoleAssignments();
@@ -116,6 +138,7 @@ function handlePauseToggle(): void {
 }
 
 function resetRun(): void {
+  resetWorldState(world, state);
   resetBodyForRestart(state);
   runTimeSeconds = 0;
   starsCollected = 0;
@@ -161,12 +184,33 @@ function renderFields() {
     scaleY: blob.group.scale.y,
     pupilOffsetX: blob.pupilOffsetX,
     pupilOffsetY: blob.pupilOffsetY,
+    splatActive: blob.splatActive,
+    splatTimer: blob.splatTimer,
+    confettiActive: toys.confetti.activeCount(),
   };
 }
 
+/** Debug/verification seam: place the body cleanly (no events, no deaths). */
+function teleportBody(x: number, y: number): void {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  state.x = x;
+  state.y = y;
+  state.vx = 0;
+  state.vy = 0;
+  state.grounded = false;
+  state.coyote = 0;
+  state.jumpBuffer = 0;
+  state.boostTimer = 0;
+  state.groundPlatformId = null;
+}
+
 window.__tandem = {
-  getState: () => ({
+  getState: () => {
+    const snapshot = worldSnapshot(world);
+    return {
     ...state,
+    ...snapshot,
+    world: snapshot,
     ...renderFields(),
     simSteps: state.stepCount,
     simStep: state.stepCount,
@@ -180,7 +224,8 @@ window.__tandem = {
     paused: mode === "paused",
     runTime: runTimeSeconds,
     stars: starsCollected,
-  }),
+    };
+  },
   getRenderState: () => ({
     ...renderFields(),
     canvasWidth: canvas.width,
@@ -189,6 +234,16 @@ window.__tandem = {
     canvasClientHeight: canvas.clientHeight,
   }),
   getStepCount: () => state.stepCount,
+  teleport: teleportBody,
+  setBodyPosition: teleportBody,
+  debugTeleport: teleportBody,
+  resetRun: () => resetRun(),
+  getWorld: () => worldSnapshot(world),
+  getPlatforms: () => worldSnapshot(world).platforms,
+  getSpikes: () => worldSnapshot(world).spikes,
+  getSprings: () => worldSnapshot(world).springs,
+  getCheckpoints: () => worldSnapshot(world).checkpoints,
+  getCannons: () => worldSnapshot(world).cannons,
 };
 
 let lastTime = performance.now();
@@ -216,7 +271,8 @@ function animate(now: number): void {
       } else {
         input = { ...frameInput, jumpPressed: false };
       }
-      stepBody(state, input, TUNING.SIM_DT);
+      const events = stepWorld(world, state, input, TUNING.SIM_DT);
+      for (const event of events) toys.handleEvent(event);
       accumulator -= TUNING.SIM_DT;
     }
 
@@ -233,6 +289,7 @@ function animate(now: number): void {
         : 0;
 
   updateBlobVisual(blob, state, displayAxis, inRoom ? frameSeconds : 0);
+  updateToysVisual(toys, world, inRoom ? frameSeconds : 0);
   updateCarnivalBackground(carnival, state.x, elapsed);
 
   if (inRoom && state.clear) {
