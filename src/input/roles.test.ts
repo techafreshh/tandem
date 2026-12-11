@@ -242,6 +242,45 @@ describe("role sources", () => {
     expect(source.sample()).toEqual(idle);
   });
 
+  it("human STEER source without a keyboard throws", () => {
+    expect(() =>
+      createRoleSource("steer", { kind: "human", player: 1 }),
+    ).toThrow(
+      "createRoleSource: human source for steer (P1) requires a KeyboardState",
+    );
+  });
+
+  it("human HOP source with an undefined keyboard throws", () => {
+    expect(() =>
+      createRoleSource("hop", { kind: "human", player: 2 }, undefined),
+    ).toThrow(
+      "createRoleSource: human source for hop (P2) requires a KeyboardState",
+    );
+  });
+
+  it("human source without a keyboard throws even when a bot partner is supplied", () => {
+    const partner = {
+      role: "steer",
+      waypointIndex: 0,
+      clock: 0,
+      sample: vi.fn(() => idle),
+      handleWorldEvent: vi.fn(),
+      reset: vi.fn(),
+    } as unknown as BotPartner;
+    expect(() =>
+      createRoleSource("steer", { kind: "human", player: 1 }, undefined, partner),
+    ).toThrow(
+      "createRoleSource: human source for steer (P1) requires a KeyboardState",
+    );
+    expect(partner.sample).not.toHaveBeenCalled();
+  });
+
+  it("bot source without a keyboard or partner still samples idle", () => {
+    const source = createRoleSource("hop", { kind: "bot" });
+    expect(source.kind).toBe("bot");
+    expect(source.sample()).toEqual(idle);
+  });
+
   it("bot source with a partner delegates when given an observation", () => {
     const partnerOutput: RoleInput = { axis: 0, jumpHeld: true, jumpPressed: true };
     const partner = {

@@ -172,6 +172,12 @@ export function createRoleSource(
   keyboard?: KeyboardState,
   botPartner?: BotPartner,
 ): RoleSource {
+  if (source.kind === "human" && !keyboard) {
+    throw new Error(
+      `createRoleSource: human source for ${role} (P${source.player}) requires a KeyboardState`,
+    );
+  }
+
   if (source.kind === "script") {
     const frames = source.frames;
     let index = 0;
@@ -214,7 +220,7 @@ export function createRoleSource(
     };
   }
 
-  // Bot without a partner (and human without a keyboard): idle.
+  // Bot without a partner: idle.
   return { kind: source.kind, role, sample: () => ({ ...IDLE }) };
 }
 
