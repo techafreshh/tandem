@@ -4,6 +4,7 @@ import {
   SPAWN,
   TUNING,
   type Rect,
+  type SolidRect,
 } from "../config/tuning";
 
 /** Per-step input consumed by the body (PRD §10): steering + jump edges/level. */
@@ -29,6 +30,21 @@ export interface BodyState {
   stepCount: number;
   /** Kill-Y respawns this run; incremented exactly once per fall. */
   deaths: number;
+  /** Current respawn point (room start until a checkpoint is crossed). */
+  respawnX: number;
+  respawnY: number;
+  /** Seconds of splat scale-pop remaining after a death; 0 when alive. */
+  splatTimer: number;
+  /** Seconds of gentle rise gravity left after a spring launch. */
+  boostTimer: number;
+  /** Id of the solid landed on last step, so movers can carry the body. */
+  groundPlatformId: string | null;
+}
+
+/** Optional world overrides for one body step (defaults: legacy Room 1). */
+export interface StepBodyOptions {
+  solids?: readonly SolidRect[];
+  doorRect?: Rect;
 }
 
 export function createBodyState(): BodyState {
@@ -45,6 +61,11 @@ export function createBodyState(): BodyState {
     prevJumpHeld: false,
     stepCount: 0,
     deaths: 0,
+    respawnX: SPAWN.x,
+    respawnY: SPAWN.y,
+    splatTimer: 0,
+    boostTimer: 0,
+    groundPlatformId: null,
   };
 }
 
@@ -63,8 +84,8 @@ function tickTimer(value: number, dt: number): number {
 }
 
 function resetToSpawn(state: BodyState): void {
-  state.x = SPAWN.x;
-  state.y = SPAWN.y;
+  state.x = state.respawnX;
+  state.y = state.respawnY;
   state.vx = 0;
   state.vy = 0;
   state.grounded = false;
@@ -72,14 +93,29 @@ function resetToSpawn(state: BodyState): void {
   state.jumpBuffer = 0;
   state.canCutJump = false;
   state.prevJumpHeld = false;
+  state.boostTimer = 0;
+  state.groundPlatformId = null;
   // stepCount intentionally untouched: it counts every executed step.
+}
+
+/**
+ * One death: counter ++, instant respawn at the active respawn point, and a
+ * fresh splat window so the scale-pop plays at the new spot (≤ 0.5 s).
+ */
+export function killBody(state: BodyState): void {
+  state.deaths++;
+  resetToSpawn(state);
+  state.splatTimer = TUNING.SPLAT_TIME;
 }
 
 /** Restart a run: back at spawn with deaths/clear reset; stepCount untouched. */
 export function resetBodyForRestart(state: BodyState): void {
+  state.respawnX = SPAWN.x;
+  state.respawnY = SPAWN.y;
   resetToSpawn(state);
   state.deaths = 0;
   state.clear = false;
+  state.splatTimer = 0;
 }
 
 /**
@@ -91,7 +127,20 @@ export function resetBodyForRestart(state: BodyState): void {
  * ledge a full step of margin instead of relying on float dust, and a
  * press 0.10 s before touchdown a buffered jump 1 step after landing.
  */
-export function stepBody(state: BodyState, input: RoleInput, dt: number): void {
+const LEGACY_SOLIDS: SolidRect[] = PLATFORMS.map((rect, index) => ({
+  ...rect,
+  id: `ground-${index}`,
+  kind: "static",
+}));
+
+export function stepBody(
+  state: BodyState,
+  input: RoleInput,
+  dt: number,
+  options: StepBodyOptions = {},
+): void {
+  const solids = options.solids ?? LEGACY_SOLIDS;
+  const doorRect = options.doorRect ?? DOOR_RECT;
   state.stepCount++;
 
   if (state.clear) {
@@ -129,9 +178,12 @@ export function stepBody(state: BodyState, input: RoleInput, dt: number): void {
   // sampled) jumps noticeably lower than a held jump.
   let gravity: number;
   if (state.vy > 0) {
-    gravity = input.jumpHeld
-      ? TUNING.GRAVITY_RISE
-      : TUNING.GRAVITY_RISE * TUNING.JUMP_RELEASE_GRAVITY_MULTIPLIER;
+    // A spring boost rises gently regardless of the HOP hold: a launch is
+    // not a jump, so the release-cut gravity must not eat it.
+    gravity =
+      state.boostTimer > 0 || input.jumpHeld
+        ? TUNING.GRAVITY_RISE
+        : TUNING.GRAVITY_RISE * TUNING.JUMP_RELEASE_GRAVITY_MULTIPLIER;
   } else {
     gravity = TUNING.GRAVITY_FALL;
   }
@@ -140,7 +192,7 @@ export function stepBody(state: BodyState, input: RoleInput, dt: number): void {
 
   // X axis: integrate, then push out of platforms horizontally.
   state.x += state.vx * dt;
-  for (const rect of PLATFORMS) {
+  for (const rect of solids) {
     if (!overlaps(state, rect, 0.001)) continue;
     if (state.vx > 0) {
       state.x = rect.minX - TUNING.BODY_HALF_W;
@@ -161,18 +213,21 @@ export function stepBody(state: BodyState, input: RoleInput, dt: number): void {
   // Y axis: integrate, then land on top or bump head underneath.
   state.y += state.vy * dt;
   let landed = false;
-  for (const rect of PLATFORMS) {
+  let landedId: string | null = null;
+  for (const rect of solids) {
     if (!overlaps(state, rect, 0.001)) continue;
     if (state.vy <= 0) {
       state.y = rect.maxY + TUNING.BODY_HALF_H;
       state.vy = 0;
       landed = true;
+      landedId = rect.id ?? null;
     } else {
       state.y = rect.minY - TUNING.BODY_HALF_H;
       state.vy = 0;
     }
   }
   state.grounded = landed;
+  state.groundPlatformId = landedId;
 
   // End-of-step timer ticks (after the jump check above; see header note).
   // Snap float dust (e.g. 0.10 - 6 * (1/60) = 2e-17) to exactly zero so a
@@ -183,15 +238,20 @@ export function stepBody(state: BodyState, input: RoleInput, dt: number): void {
   if (!input.jumpPressed) {
     state.jumpBuffer = tickTimer(state.jumpBuffer, dt);
   }
+  if (state.boostTimer > 0) {
+    state.boostTimer = tickTimer(state.boostTimer, dt);
+  }
+  if (state.splatTimer > 0) {
+    state.splatTimer = tickTimer(state.splatTimer, dt);
+  }
 
   state.prevJumpHeld = input.jumpHeld;
 
   if (state.y < TUNING.KILL_Y) {
-    state.deaths++;
-    resetToSpawn(state);
+    killBody(state);
   }
 
-  if (!state.clear && overlaps(state, DOOR_RECT, 0)) {
+  if (!state.clear && overlaps(state, doorRect, 0)) {
     state.clear = true;
   }
 }

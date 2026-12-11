@@ -23,6 +23,14 @@ export const TUNING = {
   VIEW_WIDTH: 16,
   VIEW_CENTER_Y: 1.0,
   KILL_Y: -3.5,
+  // World toys (issue #6): spring launch, splat visibility window, and the
+  // default crumble timer. All must land speeds/times inside the PRD bands
+  // (spring >= +12 tiles/s, respawn shown <= 0.5 s, crumble <= 1.0 s).
+  SPRING_VELOCITY: 17,
+  SPRING_BOOST_TIME: 0.35,
+  SPLAT_TIME: 0.4,
+  CRUMBLE_TIME: 0.6,
+  CANNON_PERIOD: 2.4,
 } as const;
 
 /** Room 1: flat ground with one gap (x 0.5..2.5). */
@@ -35,3 +43,9 @@ export const DOOR_RECT: Rect = { minX: 6.3, maxX: 7.5, minY: 0, maxY: 2.6 };
 
 /** Body centre at spawn; feet rest on the ground top (y = 0). */
 export const SPAWN = { x: -6, y: TUNING.BODY_HALF_H } as const;
+
+/** A solid the body collides with, tagged so movers/crumbles can find riders. */
+export interface SolidRect extends Rect {
+  id?: string;
+  kind?: string;
+}
