@@ -1,3 +1,4 @@
+import type { BotObservation, BotPartner } from "../bot/botPartner";
 import type { RoleInput } from "../physics/body";
 import {
   consumeHopPressed,
@@ -19,8 +20,9 @@ export const INPUT_SOURCE_KINDS: readonly InputSourceKind[] = [
 ];
 
 /**
- * Who drives a role (PRD §10 seam). The `bot` kind is an idle stub until
- * the bot slice gives it a partner heuristic; `script` walks `frames`.
+ * Who drives a role (PRD §10 seam). The `bot` kind delegates to an
+ * injected bot partner when one is wired (see createRoleSource);
+ * `script` walks `frames`.
  */
 export type InputSource =
   | { kind: "human"; player: PlayerId }
@@ -141,7 +143,7 @@ export function sourceOwnerLabel(source: InputSource): string {
 export interface RoleSource {
   kind: InputSourceKind;
   role: RoleId;
-  sample: () => RoleInput;
+  sample: (observation?: BotObservation) => RoleInput;
 }
 
 /** Builds the sampler that drives one role from its input source. */
@@ -149,6 +151,7 @@ export function createRoleSource(
   role: RoleId,
   source: InputSource,
   keyboard?: KeyboardState,
+  botPartner?: BotPartner,
 ): RoleSource {
   if (source.kind === "script") {
     const frames = source.frames;
@@ -183,7 +186,16 @@ export function createRoleSource(
     };
   }
 
-  // Bot stub (and human without a keyboard): idle until driven for real.
+  if (source.kind === "bot" && botPartner) {
+    return {
+      kind: "bot",
+      role,
+      sample: (observation?: BotObservation) =>
+        observation ? botPartner.sample(observation) : { ...IDLE },
+    };
+  }
+
+  // Bot without a partner (and human without a keyboard): idle.
   return { kind: source.kind, role, sample: () => ({ ...IDLE }) };
 }
 

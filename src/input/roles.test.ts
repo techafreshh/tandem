@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { BotObservation, BotPartner } from "../bot/botPartner";
 import type { RoleInput } from "../physics/body";
 import { createKeyboardState, keyDownState, keyUpState } from "./keyboard";
 import {
@@ -171,11 +172,36 @@ describe("role sources", () => {
     expect(source.sample()).toEqual(idle);
   });
 
-  it("bot source samples idle", () => {
+  it("bot source without a partner samples idle", () => {
     const source = createRoleSource("hop", { kind: "bot" }, createKeyboardState());
     expect(source.kind).toBe("bot");
     expect(source.sample()).toEqual(idle);
     expect(source.sample()).toEqual(idle);
+  });
+
+  it("bot source with a partner delegates when given an observation", () => {
+    const partnerOutput: RoleInput = { axis: 0, jumpHeld: true, jumpPressed: true };
+    const partner = {
+      role: "hop",
+      waypointIndex: 0,
+      clock: 0,
+      sample: vi.fn(() => partnerOutput),
+      handleWorldEvent: vi.fn(),
+      reset: vi.fn(),
+    } as unknown as BotPartner;
+    const source = createRoleSource(
+      "hop",
+      { kind: "bot" },
+      createKeyboardState(),
+      partner,
+    );
+    expect(source.kind).toBe("bot");
+    // Without an observation the source idles and never calls the partner.
+    expect(source.sample()).toEqual(idle);
+    expect(partner.sample).not.toHaveBeenCalled();
+    const observation = { dt: 1 / 60 } as BotObservation;
+    expect(source.sample(observation)).toEqual(partnerOutput);
+    expect(partner.sample).toHaveBeenCalledWith(observation);
   });
 
   it("script source yields frames in order, then idles", () => {
