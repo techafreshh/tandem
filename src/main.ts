@@ -81,6 +81,7 @@ import {
 import { mountResults } from "./ui/results";
 import {
   applyBubbleWrap,
+  attributedStarCount,
   bubbleWrapFor,
   clearCollectedStarIds,
   createVersusMatch,
@@ -1011,13 +1012,19 @@ function bodySnapshot(
   player: VersusPlayer,
   bodyWorld: typeof world,
 ): VersusBodySnapshot {
+  const stars = attributedStarCount(
+    versusMatch,
+    player,
+    bodyWorld.counters.starPickups,
+    inVersus,
+  );
   return {
     ...body,
     player,
     index: player - 1,
     speedMultiplier: speedMultiplier(body),
-    stars: bodyWorld.counters.starPickups,
-    starPickups: bodyWorld.counters.starPickups,
+    stars,
+    starPickups: stars,
   };
 }
 
