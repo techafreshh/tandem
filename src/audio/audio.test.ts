@@ -309,11 +309,18 @@ describe("dispose (issue #34)", () => {
         }),
     );
     const done = h.audio.dispose();
+    let doneSettled = false;
+    void done.then(() => {
+      doneSettled = true;
+    });
     expect(ctx.close).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(settled).toBe(false);
+    expect(doneSettled).toBe(false);
     resolveClose();
     await done;
     expect(settled).toBe(true);
+    expect(doneSettled).toBe(true);
   });
 
   it("never rejects and leaks no unhandled rejection when close() rejects", async () => {
