@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createBotObservation, createBotPartner } from "../bot/botPartner";
-import { TUNING } from "../config/tuning";
+import { createBotPartner } from "../bot/botPartner";
 import {
   createBodyState,
   resetBodyForRestart,
   type BodyState,
 } from "../physics/body";
-import { createWorldState, stepWorld } from "../physics/world";
+import { createWorldState } from "../physics/world";
 import { ROOM_DEFS, worldDefForRoom } from "../rooms/roomDefs";
+import { stepCoopWorld } from "../sim/coopStep";
 import {
   createKeyboardState,
   keyDownState,
@@ -15,7 +15,6 @@ import {
 } from "./keyboard";
 import {
   claimRole,
-  combineRoleInputs,
   compositionFor,
   createRoleAssignments,
   createRoleSource,
@@ -25,13 +24,13 @@ import {
 } from "./roles";
 
 /**
- * Issue #13: every party composition completes Room 1 through the same
- * per-step loop `main.ts` runs — both roles sampled via
- * `createRoleSource`, human roles driven by a real `KeyboardState`, bot
- * roles by a `createBotPartner`, deaths routed to bot partners only.
+ * Issue #13: every party composition completes Room 1 through the
+ * shared `stepCoopWorld` harness `main.ts` runs (#55) — both roles
+ * sampled via `createRoleSource`, human roles driven by a real
+ * `KeyboardState`, bot roles by a `createBotPartner`, deaths routed
+ * to bot partners only.
  */
 
-const DT = TUNING.SIM_DT;
 const room1 = ROOM_DEFS[0];
 /** Grounded body-centre x where the scripted human HOP presses Space. */
 const HOP_APPROACH_X = -1.0;
@@ -57,18 +56,32 @@ function runComposition(claims: readonly RoleId[]): CompositionRun {
 
   const steerPartner = createBotPartner("steer");
   const hopPartner = createBotPartner("hop");
-  const steerSource = createRoleSource(
+  let steerSource = createRoleSource(
     "steer",
     assignments.steer,
     keyboard,
     steerPartner,
   );
-  const hopSource = createRoleSource(
+  let hopSource = createRoleSource(
     "hop",
     assignments.hop,
     keyboard,
     hopPartner,
   );
+  const rebuildSources = (): void => {
+    steerSource = createRoleSource(
+      "steer",
+      assignments.steer,
+      keyboard,
+      steerPartner,
+    );
+    hopSource = createRoleSource(
+      "hop",
+      assignments.hop,
+      keyboard,
+      hopPartner,
+    );
+  };
 
   const world = createWorldState(worldDefForRoom(room1));
   const body = createBodyState();
@@ -94,34 +107,19 @@ function runComposition(claims: readonly RoleId[]): CompositionRun {
       }
     }
 
-    const observation = createBotObservation(
+    stepCoopWorld({
       world,
       body,
-      room1.botWaypoints,
-      DT,
-    );
-    const input = combineRoleInputs(
-      steerSource.sample(observation),
-      hopSource.sample(observation),
-    );
-    const events = stepWorld(world, body, input, DT);
-    for (const event of events) {
-      if (event.type !== "death") continue;
-      // Mirror main.ts: the first active bot partner barks, the second
-      // only drops its jump timers.
-      let barked = false;
-      if (assignments.steer.kind === "bot") {
-        steerPartner.handleWorldEvent(event);
-        barked = true;
-      }
-      if (assignments.hop.kind === "bot") {
-        if (barked) {
-          hopPartner.clearJumpTimers();
-        } else {
-          hopPartner.handleWorldEvent(event);
-        }
-      }
-    }
+      assignments,
+      steerSource,
+      hopSource,
+      steerPartner,
+      hopPartner,
+      options: {
+        waypoints: room1.botWaypoints,
+        onSwap: () => rebuildSources(),
+      },
+    });
   }
 
   return { body, assignments, steerSource, hopSource, steps };
