@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  attachKeyboard,
   clearKeyboardState,
   consumeHopPressed,
   createKeyboardState,
   hopHeld,
+  isPauseToggleCode,
+  keyCodeFor,
   keyDownState,
   keyUpState,
   roleForCode,
@@ -74,6 +77,53 @@ describe("held keys", () => {
     expect(hopHeld(state)).toBe(false);
     expect(consumeHopPressed(state)).toBe(false);
     expect(state.heldCodes.size).toBe(0);
+  });
+});
+
+describe("pause toggle codes", () => {
+  it("Escape and KeyP are pause toggles, others are not", () => {
+    expect(isPauseToggleCode("Escape")).toBe(true);
+    expect(isPauseToggleCode("KeyP")).toBe(true);
+    expect(isPauseToggleCode("KeyA")).toBe(false);
+    expect(isPauseToggleCode("Space")).toBe(false);
+    expect(isPauseToggleCode("")).toBe(false);
+  });
+
+  it("maps Escape / p key-only events and claims no role", () => {
+    const state = createKeyboardState();
+    expect(keyCodeFor({ key: "Escape" })).toBe("Escape");
+    expect(keyCodeFor({ key: "p" })).toBe("KeyP");
+    expect(keyCodeFor({ key: "P" })).toBe("KeyP");
+    expect(keyDownState(state, { key: "Escape" }).claimedRole).toBeNull();
+    expect(keyDownState(state, { key: "p" }).claimedRole).toBeNull();
+    expect(roleForCode("Escape")).toBeNull();
+    expect(roleForCode("KeyP")).toBeNull();
+  });
+});
+
+describe("attachKeyboard pause toggle", () => {
+  it("fires onPauseToggle once per non-repeat Escape/KeyP keydown", () => {
+    const listeners = new Map<string, (event: never) => void>();
+    const fakeWindow = {
+      addEventListener: (type: string, fn: (event: never) => void) =>
+        listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    };
+    let toggles = 0;
+    attachKeyboard(fakeWindow as unknown as Window, createKeyboardState(), {
+      onPauseToggle: () => toggles++,
+    });
+    const keydown = listeners.get("keydown")!;
+    const event = (code: string, repeat = false) =>
+      ({ code, repeat, preventDefault: () => {} }) as never;
+    keydown(event("Escape"));
+    expect(toggles).toBe(1);
+    keydown(event("Escape", true));
+    expect(toggles).toBe(1);
+    keydown(event("KeyP"));
+    expect(toggles).toBe(2);
+    keydown(event("KeyA"));
+    expect(toggles).toBe(2);
   });
 });
 

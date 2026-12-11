@@ -27,6 +27,8 @@ export interface BodyState {
   prevJumpHeld: boolean;
   /** Total sim steps executed this session; monotonic, never reset. */
   stepCount: number;
+  /** Kill-Y respawns this run; incremented exactly once per fall. */
+  deaths: number;
 }
 
 export function createBodyState(): BodyState {
@@ -42,6 +44,7 @@ export function createBodyState(): BodyState {
     clear: false,
     prevJumpHeld: false,
     stepCount: 0,
+    deaths: 0,
   };
 }
 
@@ -70,6 +73,13 @@ function resetToSpawn(state: BodyState): void {
   state.canCutJump = false;
   state.prevJumpHeld = false;
   // stepCount intentionally untouched: it counts every executed step.
+}
+
+/** Restart a run: back at spawn with deaths/clear reset; stepCount untouched. */
+export function resetBodyForRestart(state: BodyState): void {
+  resetToSpawn(state);
+  state.deaths = 0;
+  state.clear = false;
 }
 
 /**
@@ -177,6 +187,7 @@ export function stepBody(state: BodyState, input: RoleInput, dt: number): void {
   state.prevJumpHeld = input.jumpHeld;
 
   if (state.y < TUNING.KILL_Y) {
+    state.deaths++;
     resetToSpawn(state);
   }
 

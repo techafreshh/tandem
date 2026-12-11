@@ -1,6 +1,7 @@
 import { TUNING } from "./config/tuning";
 import {
   attachKeyboard,
+  clearKeyboardState,
   createKeyboardState,
   steerAxis,
 } from "./input/keyboard";
@@ -13,6 +14,7 @@ import {
 } from "./input/roles";
 import {
   createBodyState,
+  resetBodyForRestart,
   stepBody,
   type BodyState,
   type RoleInput,
@@ -20,7 +22,14 @@ import {
 import { updateBlobVisual } from "./render/blob";
 import { updateCarnivalBackground } from "./render/carnival";
 import { createScene } from "./render/scene";
+import { mountHud } from "./ui/hud";
 import { mountLobby } from "./ui/lobby";
+import {
+  modeAfterPauseToggle,
+  mountPause,
+  type GameMode,
+} from "./ui/pause";
+import { mountResults } from "./ui/results";
 
 declare global {
   interface Window {
@@ -40,6 +49,10 @@ declare global {
         steerSource: string;
         hopSource: string;
         soloBoth: boolean;
+        gameMode: GameMode;
+        paused: boolean;
+        runTime: number;
+        stars: number;
       };
       getRenderState: () => {
         blobScaleX: number;
@@ -63,11 +76,60 @@ declare global {
 const state: BodyState = createBodyState();
 
 const { canvas, renderer, scene, camera, blob, carnival } = createScene();
-const roomClearElement = document.getElementById("room-clear");
 
 const keyboard = createKeyboardState();
 const assignments = createRoleAssignments();
 const lobby = mountLobby(assignments);
+
+let mode: GameMode = "room";
+let runTimeSeconds = 0;
+let starsCollected = 0;
+let accumulator = 0;
+let elapsed = 0;
+
+const hud = mountHud();
+const pause = mountPause({
+  onResume: () => closePause(),
+  onRestart: () => resetRun(),
+  onQuit: () => resetRun(),
+});
+const results = mountResults({ onPlayAgain: () => resetRun() });
+
+function closePause(): void {
+  mode = "room";
+  accumulator = 0;
+  clearKeyboardState(keyboard);
+  pause.setOpen(false);
+}
+
+function handlePauseToggle(): void {
+  const next = modeAfterPauseToggle(mode);
+  if (next === mode) return;
+  if (next === "paused") {
+    mode = "paused";
+    clearKeyboardState(keyboard);
+    accumulator = 0;
+    pause.setOpen(true);
+  } else {
+    closePause();
+  }
+}
+
+function resetRun(): void {
+  resetBodyForRestart(state);
+  runTimeSeconds = 0;
+  starsCollected = 0;
+  accumulator = 0;
+  clearKeyboardState(keyboard);
+  pause.setOpen(false);
+  results.hide();
+  mode = "room";
+  hud.update({
+    deaths: state.deaths,
+    timeSeconds: runTimeSeconds,
+    stars: starsCollected,
+  });
+}
 
 let steerSource: RoleSource = createRoleSource(
   "steer",
@@ -82,6 +144,7 @@ function rebuildRoleSources(): void {
 }
 
 attachKeyboard(window, keyboard, {
+  onPauseToggle: handlePauseToggle,
   onFirstKey: () => lobby.dismissPressToPlay(),
   onClaim: (role) => {
     claimRole(assignments, role);
@@ -113,6 +176,10 @@ window.__tandem = {
     steerSource: assignments.steer.kind,
     hopSource: assignments.hop.kind,
     soloBoth: assignments.soloBoth,
+    gameMode: mode,
+    paused: mode === "paused",
+    runTime: runTimeSeconds,
+    stars: starsCollected,
   }),
   getRenderState: () => ({
     ...renderFields(),
@@ -125,49 +192,63 @@ window.__tandem = {
 };
 
 let lastTime = performance.now();
-let accumulator = 0;
-let elapsed = 0;
-let wasClear = false;
 
 function animate(now: number): void {
   requestAnimationFrame(animate);
 
   const frameSeconds = Math.min((now - lastTime) / 1000, 0.25);
   lastTime = now;
-  accumulator += frameSeconds;
 
-  // Sample both role sources once per stepping frame; the first step
-  // consumes the HOP jump edge, later steps reuse axis/held unchanged.
-  // Sampling lazily inside the loop preserves the previous behaviour of
-  // not consuming a queued jump edge on frames that run no step.
+  const inRoom = mode === "room";
   let frameInput: RoleInput | null = null;
-  while (accumulator >= TUNING.SIM_DT) {
-    let input: RoleInput;
-    if (frameInput === null) {
-      frameInput = combineRoleInputs(steerSource.sample(), hopSource.sample());
-      input = frameInput;
-    } else {
-      input = { ...frameInput, jumpPressed: false };
+  if (inRoom) {
+    accumulator += frameSeconds;
+
+    // Sample both role sources once per stepping frame; the first step
+    // consumes the HOP jump edge, later steps reuse axis/held unchanged.
+    // Sampling lazily inside the loop preserves the previous behaviour of
+    // not consuming a queued jump edge on frames that run no step.
+    while (accumulator >= TUNING.SIM_DT) {
+      let input: RoleInput;
+      if (frameInput === null) {
+        frameInput = combineRoleInputs(steerSource.sample(), hopSource.sample());
+        input = frameInput;
+      } else {
+        input = { ...frameInput, jumpPressed: false };
+      }
+      stepBody(state, input, TUNING.SIM_DT);
+      accumulator -= TUNING.SIM_DT;
     }
-    stepBody(state, input, TUNING.SIM_DT);
-    accumulator -= TUNING.SIM_DT;
+
+    runTimeSeconds += frameSeconds;
+    elapsed += frameSeconds;
   }
 
-  const displayAxis =
-    frameInput !== null
+  const displayAxis = !inRoom
+    ? 0
+    : frameInput !== null
       ? frameInput.axis
       : assignments.steer.kind === "human"
         ? steerAxis(keyboard)
         : 0;
 
-  elapsed += frameSeconds;
-  updateBlobVisual(blob, state, displayAxis, frameSeconds);
+  updateBlobVisual(blob, state, displayAxis, inRoom ? frameSeconds : 0);
   updateCarnivalBackground(carnival, state.x, elapsed);
 
-  if (state.clear && !wasClear) {
-    roomClearElement?.removeAttribute("hidden");
+  if (inRoom && state.clear) {
+    mode = "results";
+    results.show({
+      timeSeconds: runTimeSeconds,
+      deaths: state.deaths,
+      stars: starsCollected,
+    });
   }
-  wasClear = state.clear;
+
+  hud.update({
+    deaths: state.deaths,
+    timeSeconds: runTimeSeconds,
+    stars: starsCollected,
+  });
 
   renderer.render(scene, camera);
 }

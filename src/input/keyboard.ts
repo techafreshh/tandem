@@ -37,6 +37,11 @@ export function keyCodeFor(event: KeyEventLike): string {
     case " ":
     case "Spacebar":
       return "Space";
+    case "Escape":
+      return "Escape";
+    case "p":
+    case "P":
+      return "KeyP";
     case "ArrowLeft":
     case "ArrowRight":
     case "ArrowUp":
@@ -45,6 +50,10 @@ export function keyCodeFor(event: KeyEventLike): string {
     default:
       return "";
   }
+}
+
+export function isPauseToggleCode(code: string): boolean {
+  return code === "Escape" || code === "KeyP";
 }
 
 export function isJumpCode(code: string): boolean {
@@ -116,6 +125,7 @@ export function consumeHopPressed(state: KeyboardState): boolean {
 export interface KeyboardCallbacks {
   onClaim?: (role: RoleId) => void;
   onFirstKey?: () => void;
+  onPauseToggle?: () => void;
 }
 
 /** Thin DOM wiring: all state logic lives in the pure functions above. */
@@ -130,6 +140,7 @@ export function attachKeyboard(
     if (PREVENT_DEFAULT_CODES.has(code)) event.preventDefault();
     callbacks.onFirstKey?.();
     if (claimedRole) callbacks.onClaim?.(claimedRole);
+    if (!event.repeat && isPauseToggleCode(code)) callbacks.onPauseToggle?.();
   };
   const onKeyUp = (event: KeyboardEvent): void => {
     const code = keyCodeFor(event);
