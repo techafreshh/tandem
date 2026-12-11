@@ -3,6 +3,7 @@ import {
   SAVE_KEY,
   createFreshSave,
   createSaveStore,
+  isCampaignComplete,
   loadSave,
   persistSave,
   sanitizeSave,
@@ -249,6 +250,95 @@ describe("recordRoomClear", () => {
     store.recordRoomClear(2, 0, 15);
     expect(store.get().stars[2]).toBe(2);
     expect(store.get().bestTimes[2]).toBe(15);
+  });
+});
+
+describe("campaign-complete mutator derivation (#16)", () => {
+  const emptyTimes = () => new Array(10).fill(null);
+
+  it("finale best time recorded derives mutators true in sanitizeSave", () => {
+    const bestTimes = emptyTimes();
+    bestTimes[9] = 123.4;
+    const save = sanitizeSave({ bestTimes, unlocks: { mutators: false } });
+    expect(save.unlocks.mutators).toBe(true);
+    expect(isCampaignComplete(save)).toBe(true);
+  });
+
+  it("finale stars > 0 derives mutators true in sanitizeSave", () => {
+    const stars = new Array(10).fill(0);
+    stars[9] = 2;
+    const save = sanitizeSave({ stars });
+    expect(save.unlocks.mutators).toBe(true);
+    expect(isCampaignComplete(save)).toBe(true);
+  });
+
+  it("only room 1 cleared does not derive mutators", () => {
+    const stars = new Array(10).fill(0);
+    stars[0] = 3;
+    const bestTimes = emptyTimes();
+    bestTimes[0] = 42;
+    const save = sanitizeSave({ stars, bestTimes });
+    expect(save.unlocks.mutators).toBe(false);
+    expect(isCampaignComplete(save)).toBe(false);
+    expect(isCampaignComplete(createFreshSave())).toBe(false);
+  });
+
+  it("boot-rewrites a seeded completed save whose stored flag is false", () => {
+    const bestTimes = emptyTimes();
+    bestTimes[0] = 42;
+    bestTimes[9] = 300;
+    const stars = new Array(10).fill(0);
+    stars[0] = 2;
+    stars[9] = 1;
+    const storage = makeFakeStorage({
+      "tandem.v1": JSON.stringify({
+        stars,
+        bestTimes,
+        settings: { volume: 0.3, muted: true },
+        unlocks: { mutators: false },
+      }),
+    });
+    const store = createSaveStore(storage);
+    expect(store.get().unlocks.mutators).toBe(true);
+    const raw = JSON.parse(storage.map.get("tandem.v1")!);
+    expect(raw.unlocks.mutators).toBe(true);
+    expect(raw.stars).toEqual(stars);
+    expect(raw.bestTimes).toEqual(bestTimes);
+    expect(raw.settings).toEqual({ volume: 0.3, muted: true });
+    expect(createSaveStore(storage).get().unlocks.mutators).toBe(true);
+  });
+
+  it("recordRoomClear on the finale persists unlocks.mutators true", () => {
+    const storage = makeFakeStorage();
+    const store = createSaveStore(storage);
+    store.recordRoomClear(9, 3, 200);
+    expect(store.get().unlocks.mutators).toBe(true);
+    expect(JSON.parse(storage.map.get("tandem.v1")!).unlocks.mutators).toBe(true);
+    expect(createSaveStore(storage).get().unlocks.mutators).toBe(true);
+  });
+});
+
+describe("mutator runs never overwrite saved progress (#16)", () => {
+  it("mutatorRun leaves stars/bestTimes and raw storage unchanged (room 1)", () => {
+    const storage = makeFakeStorage({ "tandem.v1": seededSave() });
+    const store = createSaveStore(storage);
+    const rawBefore = storage.map.get("tandem.v1");
+    const result = store.recordRoomClear(0, 3, 1, { mutatorRun: true });
+    expect(result.stars[0]).toBe(2);
+    expect(result.bestTimes[0]).toBe(42);
+    expect(store.get().stars[0]).toBe(2);
+    expect(store.get().bestTimes[0]).toBe(42);
+    expect(storage.map.get("tandem.v1")).toBe(rawBefore);
+  });
+
+  it("mutatorRun on the finale has no unlock side-effect and writes nothing", () => {
+    const storage = makeFakeStorage();
+    const store = createSaveStore(storage);
+    store.recordRoomClear(9, 3, 10, { mutatorRun: true });
+    expect(store.get().stars[9]).toBe(0);
+    expect(store.get().bestTimes[9]).toBe(null);
+    expect(store.get().unlocks.mutators).toBe(false);
+    expect(storage.map.has("tandem.v1")).toBe(false);
   });
 });
 
