@@ -1,0 +1,621 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createAudioSystem,
+  mountAudioControls,
+  MUSIC_MELODY,
+  type AudioDeps,
+} from "./audio";
+import type { WorldEvent } from "../physics/world";
+
+// --- Fakes (cast through unknown; vitest runs in the node environment) ------
+
+class FakeParam {
+  value = 0;
+  sets: [number, number][] = [];
+  exponentials: [number, number][] = [];
+  linears: [number, number][] = [];
+  setValueAtTime(value: number, time: number): void {
+    this.value = value;
+    this.sets.push([value, time]);
+  }
+  exponentialRampToValueAtTime(value: number, time: number): void {
+    this.value = value;
+    this.exponentials.push([value, time]);
+  }
+  linearRampToValueAtTime(value: number, time: number): void {
+    this.value = value;
+    this.linears.push([value, time]);
+  }
+}
+
+class FakeGain {
+  gain = new FakeParam();
+  connections: unknown[] = [];
+  connect(destination: unknown): void {
+    this.connections.push(destination);
+  }
+}
+
+class FakeOscillator {
+  type = "sine";
+  frequency = new FakeParam();
+  connections: unknown[] = [];
+  startedAt: number[] = [];
+  stoppedAt: number[] = [];
+  connect(destination: unknown): void {
+    this.connections.push(destination);
+  }
+  start(time = 0): void {
+    this.startedAt.push(time);
+  }
+  stop(time = 0): void {
+    this.stoppedAt.push(time);
+  }
+}
+
+class FakeFilter {
+  type = "lowpass";
+  frequency = new FakeParam();
+  connections: unknown[] = [];
+  connect(destination: unknown): void {
+    this.connections.push(destination);
+  }
+}
+
+class FakeBufferSource {
+  buffer: unknown = null;
+  connections: unknown[] = [];
+  startedAt: number[] = [];
+  connect(destination: unknown): void {
+    this.connections.push(destination);
+  }
+  start(time = 0): void {
+    this.startedAt.push(time);
+  }
+  stop(): void {}
+}
+
+class FakeBuffer {
+  data = new Float32Array(1024);
+  getChannelData(): Float32Array {
+    return this.data;
+  }
+}
+
+function makeFakeContextClass() {
+  const instances: FakeContext[] = [];
+  class FakeContext {
+    currentTime = 0;
+    destination = { kind: "destination" };
+    state = "running";
+    sampleRate = 44100;
+    gains: FakeGain[] = [];
+    oscillators: FakeOscillator[] = [];
+    sources: FakeBufferSource[] = [];
+    filters: FakeFilter[] = [];
+    resume = vi.fn(async () => {});
+    constructor() {
+      instances.push(this);
+    }
+    createGain(): FakeGain {
+      const gain = new FakeGain();
+      this.gains.push(gain);
+      return gain;
+    }
+    createOscillator(): FakeOscillator {
+      const osc = new FakeOscillator();
+      this.oscillators.push(osc);
+      return osc;
+    }
+    createBufferSource(): FakeBufferSource {
+      const source = new FakeBufferSource();
+      this.sources.push(source);
+      return source;
+    }
+    createBuffer(): FakeBuffer {
+      return new FakeBuffer();
+    }
+    createBiquadFilter(): FakeFilter {
+      const filter = new FakeFilter();
+      this.filters.push(filter);
+      return filter;
+    }
+  }
+  return { FakeContext, instances };
+}
+
+type FakeContext = InstanceType<ReturnType<typeof makeFakeContextClass>["FakeContext"]>;
+
+class FakeUtterance {
+  rate = 1;
+  pitch = 1;
+  volume = 1;
+  constructor(public text: string) {}
+}
+
+function makeFakeSpeech() {
+  const spoken: FakeUtterance[] = [];
+  const synth = {
+    speak: (utterance: FakeUtterance) => {
+      spoken.push(utterance);
+    },
+  };
+  return { synth, spoken, Utterance: FakeUtterance };
+}
+
+function makeFakeStorage(initial: Record<string, string> = {}) {
+  const map = new Map<string, string>(Object.entries(initial));
+  return {
+    map,
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+  };
+}
+
+interface Harness {
+  audio: ReturnType<typeof createAudioSystem>;
+  ctxClass: ReturnType<typeof makeFakeContextClass>;
+  speech: ReturnType<typeof makeFakeSpeech>;
+  storage: ReturnType<typeof makeFakeStorage>;
+  tick: { current: (() => void) | null };
+  nowRef: { value: number };
+  deps: AudioDeps;
+}
+
+function makeHarness(
+  overrides: Partial<AudioDeps> = {},
+  storageInit: Record<string, string> = {},
+): Harness {
+  const ctxClass = makeFakeContextClass();
+  const speech = makeFakeSpeech();
+  const storage = makeFakeStorage(storageInit);
+  const tick: Harness["tick"] = { current: null };
+  const nowRef = { value: 10_000 };
+  const deps: AudioDeps = {
+    AudioContext: ctxClass.FakeContext,
+    speechSynthesis: speech.synth,
+    SpeechSynthesisUtterance: speech.Utterance,
+    storage,
+    setInterval: (callback: () => void) => {
+      tick.current = callback;
+      return 1;
+    },
+    clearInterval: () => {
+      tick.current = null;
+    },
+    now: () => nowRef.value,
+    ...overrides,
+  };
+  return { audio: createAudioSystem(deps), ctxClass, speech, storage, tick, nowRef, deps };
+}
+
+const spring: WorldEvent = { type: "spring", springId: "s1", x: 0, y: 0, velocity: 10 };
+const deathSpikes: WorldEvent = {
+  type: "death",
+  cause: "spikes",
+  x: 0,
+  y: 0,
+  deaths: 1,
+  respawnX: 0,
+  respawnY: 0,
+};
+const deathFall: WorldEvent = { ...deathSpikes, cause: "fall" };
+
+// --- Tests -------------------------------------------------------------------
+
+describe("lazy, idempotent unlock", () => {
+  it("constructs no context at creation; exactly one across two unlocks", () => {
+    const h = makeHarness();
+    expect(h.ctxClass.instances).toHaveLength(0);
+    expect(h.audio.getState().unlocked).toBe(false);
+    expect(h.audio.getState().musicPlaying).toBe(false);
+    h.audio.unlock();
+    h.audio.unlock();
+    expect(h.ctxClass.instances).toHaveLength(1);
+    expect(h.audio.getState().unlocked).toBe(true);
+    expect(h.audio.getState().musicPlaying).toBe(true);
+    expect(h.audio.getState().musicState).toBe("running");
+    expect(h.audio.events).toContain("music-start");
+    h.audio.dispose();
+  });
+
+  it("logs SFX even with no context at all", () => {
+    const h = makeHarness();
+    h.audio.playBoing();
+    expect(h.audio.events).toEqual(["boing"]);
+    expect(h.ctxClass.instances).toHaveLength(0);
+  });
+});
+
+describe("distinct synthesized SFX", () => {
+  it.each([
+    ["playBoing", "boing"],
+    ["playSplat", "splat"],
+    ["playPop", "pop"],
+    ["playDing", "ding"],
+    ["playConfettiHiss", "confetti-hiss"],
+  ] as const)("each %s pushes %s and schedules sound", (method, name) => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    const oscBefore = ctx.oscillators.length;
+    const srcBefore = ctx.sources.length;
+    h.audio[method]();
+    expect(h.audio.events.at(-1)).toBe(name);
+    expect(ctx.oscillators.length + ctx.sources.length).toBeGreaterThan(
+      oscBefore + srcBefore,
+    );
+    h.audio.dispose();
+  });
+
+  it("boing's frequency envelope differs from ding's", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    const boingStart = ctx.oscillators.length;
+    h.audio.playBoing();
+    const boingFreqs = ctx.oscillators
+      .slice(boingStart)
+      .flatMap((osc) => [...osc.frequency.sets.map(([v]) => v), ...osc.frequency.exponentials.map(([v]) => v)]);
+    const dingStart = ctx.oscillators.length;
+    h.audio.playDing();
+    const dingFreqs = ctx.oscillators
+      .slice(dingStart)
+      .flatMap((osc) => [...osc.frequency.sets.map(([v]) => v), ...osc.frequency.exponentials.map(([v]) => v)]);
+    expect(boingFreqs).toContain(420);
+    expect(dingFreqs).toContain(1318.5);
+    expect(boingFreqs).not.toEqual(dingFreqs);
+    h.audio.dispose();
+  });
+});
+
+describe("world-event mapping", () => {
+  it("spring -> boing + WHEE! bark", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent(spring);
+    expect(h.audio.events).toContain("boing");
+    expect(h.audio.events).toContain("bark");
+    expect(h.audio.events).toContain("WHEE!");
+    expect(h.speech.spoken.map((u) => u.text)).toContain("WHEE!");
+    h.audio.dispose();
+  });
+
+  it("spikes death -> splat + AGAIN! spoken", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent(deathSpikes);
+    expect(h.audio.events).toContain("splat");
+    expect(h.speech.spoken.map((u) => u.text)).toEqual(["AGAIN!"]);
+    h.audio.dispose();
+  });
+
+  it("fall death -> NOOO! before AGAIN!", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent(deathFall);
+    const texts = h.speech.spoken.map((u) => u.text);
+    expect(texts).toEqual(["NOOO!", "AGAIN!"]);
+    expect(h.audio.events.indexOf("NOOO!")).toBeLessThan(h.audio.events.indexOf("AGAIN!"));
+    h.audio.dispose();
+  });
+
+  it("death triple (death+splat+respawn) fires exactly one splat and one AGAIN!", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent(deathSpikes);
+    h.audio.handleWorldEvent({ type: "splat", cause: "spikes", x: 0, y: 0, deaths: 1 });
+    h.audio.handleWorldEvent({ type: "respawn", x: 0, y: 0, cause: "spikes" });
+    expect(h.audio.events.filter((e) => e === "splat")).toHaveLength(1);
+    expect(h.speech.spoken.filter((u) => u.text === "AGAIN!")).toHaveLength(1);
+    h.audio.dispose();
+  });
+
+  it("checkpoint and crumble-fall -> pop; cannon -> confetti-hiss", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.handleWorldEvent({
+      type: "checkpoint",
+      checkpointId: "c1",
+      index: 0,
+      x: 0,
+      y: 0,
+      respawnX: 0,
+      respawnY: 0,
+    });
+    h.audio.handleWorldEvent({ type: "crumble-fall", platformId: "p1", x: 0, y: 0 });
+    h.audio.handleWorldEvent({
+      type: "cannon",
+      cannonId: "k1",
+      x: 0,
+      y: 0,
+      angle: 0,
+      volley: 1,
+      count: 12,
+    });
+    expect(h.audio.events.filter((e) => e === "pop")).toHaveLength(2);
+    expect(h.audio.events).toContain("confetti-hiss");
+    h.audio.dispose();
+  });
+
+  it("splat-only event logs nothing new (dedupe)", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const before = [...h.audio.events];
+    h.audio.handleWorldEvent({ type: "splat", cause: "fall", x: 0, y: 0, deaths: 1 });
+    expect(h.audio.events).toEqual(before);
+    h.audio.dispose();
+  });
+});
+
+describe("mute / volume semantics", () => {
+  it("masterGain follows volume, mute zeroes it, unmute restores it", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.setVolume(0.4);
+    expect(h.audio.getState().masterGain).toBe(0.4);
+    expect(h.audio.toggleMute()).toBe(true);
+    expect(h.audio.getState().masterGain).toBe(0);
+    expect(h.audio.getState().muted).toBe(true);
+    expect(h.audio.toggleMute()).toBe(false);
+    expect(h.audio.getState().masterGain).toBe(0.4);
+    h.audio.dispose();
+  });
+
+  it("clamps volume and ignores NaN", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.setVolume(2);
+    expect(h.audio.getState().volume).toBe(1);
+    h.audio.setVolume(-1);
+    expect(h.audio.getState().volume).toBe(0);
+    h.audio.setVolume(Number.NaN);
+    expect(h.audio.getState().volume).toBe(0);
+    h.audio.dispose();
+  });
+
+  it("persists volume and muted; persisted mute starts silent and restores on unmute", () => {
+    const h = makeHarness({}, { "tandem.audio.volume": "0.3", "tandem.audio.muted": "true" });
+    expect(h.audio.getState().volume).toBe(0.3);
+    expect(h.audio.getState().muted).toBe(true);
+    h.audio.unlock();
+    expect(h.audio.getState().masterGain).toBe(0);
+    expect(h.audio.getState().musicState).toBe("muted");
+    h.audio.setMuted(false);
+    expect(h.audio.getState().masterGain).toBe(0.3);
+    h.audio.setVolume(0.6);
+    expect(h.storage.map.get("tandem.audio.volume")).toBe("0.6");
+    expect(h.storage.map.get("tandem.audio.muted")).toBe("false");
+    h.audio.dispose();
+  });
+});
+
+describe("unavailable audio never throws", () => {
+  it("throwing context constructor -> unavailable, log still records", () => {
+    const h = makeHarness({
+      AudioContext: class {
+        constructor() {
+          throw new Error("no audio");
+        }
+      },
+    });
+    expect(() => h.audio.unlock()).not.toThrow();
+    expect(h.audio.getState().available).toBe(false);
+    expect(h.audio.getState().musicState).toBe("unavailable");
+    expect(() => {
+      h.audio.playBoing();
+      h.audio.playSplat();
+      h.audio.bark("AGAIN!");
+      h.audio.setMuted(true);
+      h.audio.setVolume(0.5);
+    }).not.toThrow();
+    expect(h.audio.events).toContain("boing");
+    expect(h.audio.events).toContain("AGAIN!");
+    h.audio.dispose();
+  });
+
+  it("missing context constructor -> unavailable without throwing", () => {
+    const h = makeHarness({ AudioContext: undefined });
+    expect(() => h.audio.unlock()).not.toThrow();
+    expect(h.audio.getState().musicState).toBe("unavailable");
+    h.audio.dispose();
+  });
+
+  it("throwing storage never throws", () => {
+    const throwingStorage = {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+      setItem: () => {
+        throw new Error("blocked");
+      },
+    };
+    const h = makeHarness({ storage: throwingStorage });
+    expect(() => {
+      h.audio.setVolume(0.2);
+      h.audio.toggleMute();
+      h.audio.unlock();
+      h.audio.playPop();
+    }).not.toThrow();
+    h.audio.dispose();
+  });
+});
+
+describe("music scheduler", () => {
+  it("melody spans the 32-step loop", () => {
+    expect(MUSIC_MELODY).toHaveLength(32);
+  });
+
+  it("tick after a long gap resyncs instead of bursting missed notes in the past", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    const tick = h.tick.current;
+    expect(tick).not.toBeNull();
+    const before = ctx.oscillators.length;
+    // Jump the clock far ahead (hidden tab / sleep): the tick must resync
+    // nextNoteTime instead of scheduling every missed step in the past.
+    ctx.currentTime = 30;
+    tick!();
+    const burst = ctx.oscillators.slice(before);
+    expect(burst.length).toBeLessThan(32);
+    expect(burst.every((osc) => osc.startedAt.every((t) => t >= 30))).toBe(true);
+    // A second far-future tick behaves the same way.
+    const mid = ctx.oscillators.length;
+    ctx.currentTime = 60;
+    tick!();
+    const second = ctx.oscillators.slice(mid);
+    expect(second.length).toBeLessThan(32);
+    expect(second.every((osc) => osc.startedAt.every((t) => t >= 60))).toBe(true);
+    h.audio.stopMusic();
+    expect(h.audio.getState().musicPlaying).toBe(false);
+    h.audio.dispose();
+  });
+
+  it("gradual ticks schedule bass/chord/melody notes and wrap the loop", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    const ctx = h.ctxClass.instances[0];
+    const tick = h.tick.current;
+    expect(tick).not.toBeNull();
+    const eighth = 60 / 132 / 2;
+    const before = ctx.oscillators.length;
+    // Advance one eighth at a time for more than a full 32-step loop.
+    for (let i = 0; i < 40; i++) {
+      ctx.currentTime += eighth;
+      const atTick = ctx.currentTime;
+      const scheduledBefore = ctx.oscillators.length;
+      tick!();
+      const scheduled = ctx.oscillators.slice(scheduledBefore);
+      expect(scheduled.every((osc) => osc.startedAt.every((t) => t >= atTick - eighth))).toBe(true);
+    }
+    expect(ctx.oscillators.length).toBeGreaterThan(before + 32);
+    h.audio.dispose();
+  });
+});
+
+describe("barks", () => {
+  it("throttles the same text within 1000ms but always logs", () => {
+    const h = makeHarness();
+    h.audio.bark("AGAIN!");
+    h.audio.bark("AGAIN!");
+    expect(h.speech.spoken).toHaveLength(1);
+    expect(h.audio.events.filter((e) => e === "AGAIN!")).toHaveLength(2);
+    h.nowRef.value += 1001;
+    h.audio.bark("AGAIN!");
+    expect(h.speech.spoken).toHaveLength(2);
+    expect(h.speech.spoken[0].rate).toBeCloseTo(1.1);
+    expect(h.speech.spoken[0].pitch).toBeCloseTo(1.2);
+    h.audio.dispose();
+  });
+
+  it("muted barks log but do not speak; unmuting restores speech", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.setVolume(0.4);
+    h.audio.toggleMute();
+    expect(h.audio.getState().masterGain).toBe(0);
+    h.audio.bark("AGAIN!");
+    expect(h.audio.events).toContain("AGAIN!");
+    expect(h.speech.spoken).toHaveLength(0);
+    h.audio.toggleMute();
+    h.audio.bark("AGAIN!");
+    expect(h.speech.spoken.map((u) => u.text)).toEqual(["AGAIN!"]);
+    expect(h.speech.spoken[0].volume).toBeCloseTo(0.4);
+    h.audio.dispose();
+  });
+
+  it("volume 0 barks log but do not speak", () => {
+    const h = makeHarness();
+    h.audio.unlock();
+    h.audio.setVolume(0);
+    h.audio.bark("WHEE!");
+    expect(h.audio.events).toContain("WHEE!");
+    expect(h.speech.spoken).toHaveLength(0);
+    h.audio.dispose();
+  });
+
+  it("missing speech APIs are silent no-ops (log still records)", () => {
+    const h = makeHarness({ speechSynthesis: undefined, SpeechSynthesisUtterance: undefined });
+    expect(() => h.audio.bark("WHEE!")).not.toThrow();
+    expect(h.audio.events).toContain("WHEE!");
+    h.audio.dispose();
+  });
+});
+
+// --- Controls ------------------------------------------------------------------
+
+class FakeElement {
+  textContent = "";
+  value = "";
+  blurCount = 0;
+  attributes = new Map<string, string>();
+  private listeners = new Map<string, (() => void)[]>();
+  addEventListener(type: string, fn: () => void): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(fn);
+    this.listeners.set(type, list);
+  }
+  removeEventListener(type: string, fn: () => void): void {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter((candidate) => candidate !== fn),
+    );
+  }
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+  blur(): void {
+    this.blurCount++;
+  }
+  dispatch(type: string): void {
+    for (const fn of this.listeners.get(type) ?? []) fn();
+  }
+}
+
+function makeFakeDoc(elements: Record<string, FakeElement>) {
+  return {
+    getElementById: (id: string) => elements[id] ?? null,
+  } as unknown as Document;
+}
+
+describe("mountAudioControls", () => {
+  it("click mutes, flips label, blurs; slider sets volume; external toggle syncs", () => {
+    const h = makeHarness();
+    const mute = new FakeElement();
+    const volume = new FakeElement();
+    const doc = makeFakeDoc({ "audio-mute": mute, "audio-volume": volume });
+    mountAudioControls(h.audio, doc);
+    expect(mute.textContent).toBe("Mute");
+    expect(mute.attributes.get("aria-pressed")).toBe("false");
+
+    mute.dispatch("click");
+    expect(h.audio.getState().unlocked).toBe(true);
+    expect(h.audio.getState().muted).toBe(true);
+    expect(h.audio.getState().masterGain).toBe(0);
+    expect(mute.textContent).toBe("Unmute");
+    expect(mute.attributes.get("aria-pressed")).toBe("true");
+    expect(mute.blurCount).toBe(1);
+
+    // External (__tandem-style) toggle must sync the button via subscribe.
+    h.audio.toggleMute();
+    expect(mute.textContent).toBe("Mute");
+    expect(mute.attributes.get("aria-pressed")).toBe("false");
+
+    volume.value = "25";
+    volume.dispatch("input");
+    expect(h.audio.getState().volume).toBe(0.25);
+    expect(h.audio.getState().masterGain).toBe(0.25);
+    h.audio.dispose();
+  });
+
+  it("throws a clear error when controls are missing", () => {
+    const h = makeHarness();
+    expect(() => mountAudioControls(h.audio, makeFakeDoc({}))).toThrow(
+      "audio element missing: #audio-mute",
+    );
+    h.audio.dispose();
+  });
+});
