@@ -31,7 +31,12 @@ export interface SaveStore {
     settings: { volume: number; muted: boolean },
     options?: { persist?: boolean },
   ): SaveV1;
-  recordRoomClear(roomIndex: number, stars: number, timeSeconds: number): SaveV1;
+  recordRoomClear(
+    roomIndex: number,
+    stars: number,
+    timeSeconds: number,
+    options?: { mutatorRun?: boolean },
+  ): SaveV1;
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -49,6 +54,27 @@ export function createFreshSave(): SaveV1 {
     settings: { volume: SAVE_DEFAULT_VOLUME, muted: false },
     unlocks: { mutators: false },
   };
+}
+
+/**
+ * Campaign completion is derived, never stored on its own: clearing
+ * the finale (room index 9 — stars earned or a best time recorded)
+ * completes the campaign via the map unlock chain, which unlocks the
+ * party mutators. Defensive like `isRoomUnlocked` in ui/map.ts.
+ */
+export function isCampaignComplete(
+  save: Pick<SaveV1, "stars" | "bestTimes">,
+): boolean {
+  const finaleStars = save?.stars?.[SAVE_ROOM_COUNT - 1];
+  if (
+    typeof finaleStars === "number" &&
+    Number.isFinite(finaleStars) &&
+    finaleStars > 0
+  ) {
+    return true;
+  }
+  const finaleTime = save?.bestTimes?.[SAVE_ROOM_COUNT - 1];
+  return typeof finaleTime === "number" && Number.isFinite(finaleTime);
 }
 
 function sanitizeStars(candidate: unknown): number[] {
@@ -96,15 +122,21 @@ export function sanitizeSave(candidate: unknown): SaveV1 {
       ? clamp(rawVolume, 0, 1)
       : SAVE_DEFAULT_VOLUME;
 
+  const stars = sanitizeStars(candidate.stars);
+  const bestTimes = sanitizeBestTimes(candidate.bestTimes);
+
   return {
-    stars: sanitizeStars(candidate.stars),
-    bestTimes: sanitizeBestTimes(candidate.bestTimes),
+    stars,
+    bestTimes,
     settings: {
       volume,
       muted: rawSettings.muted === true,
     },
     unlocks: {
-      mutators: rawUnlocks.mutators === true,
+      // Stored flag wins, and a completed campaign derives it (#16) so
+      // a save seeded with finale progress reloads with mutators open.
+      mutators:
+        rawUnlocks.mutators === true || isCampaignComplete({ stars, bestTimes }),
     },
   };
 }
@@ -165,10 +197,15 @@ export function createSaveStore(storage?: SaveStorageLike | null): SaveStore {
   const resolved = resolveStorage(storage);
 
   // Read once; never write at boot (a valid fresh save appears on the
-  // next genuine write). hadSavedData is true only when a parseable
-  // object was stored, so callers can tell migrated/fresh state apart
-  // from a real v1 save.
+  // next genuine write) — with one exception (#16): a parseable save
+  // whose finale progress derives the mutator unlock while the stored
+  // flag is not true is persisted once, sanitized, so the derived
+  // `unlocks.mutators: true` is what a reload reads from tandem.v1.
+  // Fresh and corrupt saves still write nothing at boot. hadSavedData
+  // is true only when a parseable object was stored, so callers can
+  // tell migrated/fresh state apart from a real v1 save.
   let hadSavedData = false;
+  let needsDerivedUnlockPersist = false;
   let current: SaveV1 = createFreshSave();
   if (resolved) {
     let raw: string | null = null;
@@ -183,6 +220,12 @@ export function createSaveStore(storage?: SaveStorageLike | null): SaveStore {
         if (isPlainRecord(parsed)) {
           hadSavedData = true;
           current = sanitizeSave(parsed);
+          const rawUnlocks = isPlainRecord(parsed.unlocks)
+            ? parsed.unlocks
+            : {};
+          if (current.unlocks.mutators && rawUnlocks.mutators !== true) {
+            needsDerivedUnlockPersist = true;
+          }
         }
       } catch {
         // Corrupt JSON: keep the fresh in-memory save.
@@ -193,6 +236,8 @@ export function createSaveStore(storage?: SaveStorageLike | null): SaveStore {
   const persist = (): void => {
     persistSave(current, resolved);
   };
+
+  if (needsDerivedUnlockPersist) persist();
 
   return {
     hadSavedData,
@@ -213,7 +258,15 @@ export function createSaveStore(storage?: SaveStorageLike | null): SaveStore {
       if (options?.persist !== false) persist();
       return cloneSave(current);
     },
-    recordRoomClear(roomIndex: number, stars: number, timeSeconds: number): SaveV1 {
+    recordRoomClear(
+      roomIndex: number,
+      stars: number,
+      timeSeconds: number,
+      options?: { mutatorRun?: boolean },
+    ): SaveV1 {
+      // Mutator runs are local flavour (#16): they must never overwrite
+      // saved stars/best times or trigger the unlock side-effect.
+      if (options?.mutatorRun === true) return cloneSave(current);
       if (
         Number.isInteger(roomIndex) &&
         roomIndex >= 0 &&
@@ -233,6 +286,9 @@ export function createSaveStore(storage?: SaveStorageLike | null): SaveStore {
           if (existing === null || timeSeconds < existing) {
             current.bestTimes[roomIndex] = timeSeconds;
           }
+        }
+        if (roomIndex === SAVE_ROOM_COUNT - 1 || isCampaignComplete(current)) {
+          current.unlocks.mutators = true;
         }
         persist();
       }

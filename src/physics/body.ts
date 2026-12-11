@@ -47,6 +47,10 @@ export interface BodyState {
 export interface StepBodyOptions {
   solids?: readonly SolidRect[];
   doorRect?: Rect;
+  /** Party mutator (#16): scales both gravities for this step; 1 = off. */
+  gravityMultiplier?: number;
+  /** Party mutator (#16): grounded vx eases toward its target (floor only). */
+  slipperyFloor?: boolean;
 }
 
 export function createBodyState(): BodyState {
@@ -162,8 +166,20 @@ export function stepBody(
 
   const groundedAtStart = state.grounded;
 
-  state.vx =
-    input.axis * TUNING.RUN_SPEED * speedMultiplier(state);
+  const targetVx = input.axis * TUNING.RUN_SPEED * speedMultiplier(state);
+  if (options.slipperyFloor === true && groundedAtStart) {
+    // Slippery floor (#16): grounded speed approaches the target at a
+    // capped rate, so starts, stops, and reversals all slide. Air
+    // control below stays an instant snap, exactly as at baseline.
+    const maxDelta = TUNING.MUTATOR_SLIPPERY_ACCELERATION * dt;
+    const delta = targetVx - state.vx;
+    state.vx =
+      Math.abs(delta) <= maxDelta
+        ? targetVx
+        : state.vx + Math.sign(delta) * maxDelta;
+  } else {
+    state.vx = targetVx;
+  }
 
   if (groundedAtStart) {
     state.coyote = TUNING.COYOTE_TIME;
@@ -200,7 +216,7 @@ export function stepBody(
   } else {
     gravity = TUNING.GRAVITY_FALL;
   }
-  state.vy -= gravity * dt;
+  state.vy -= gravity * (options.gravityMultiplier ?? 1) * dt;
   state.vy = Math.max(state.vy, -TUNING.MAX_FALL_SPEED);
 
   // X axis: integrate, then push out of platforms horizontally.
