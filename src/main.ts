@@ -1385,11 +1385,15 @@ function animate(now: number): void {
       });
       for (const event of events) {
         toys.handleEvent(event);
-        audio.handleWorldEvent(event);
+        const botWillBark =
+          assignments.steer.kind === "bot" || assignments.hop.kind === "bot";
+        audio.handleWorldEvent(event, { suppressDeathBark: botWillBark });
         if (event.type === "death") {
           // Both active bot partners drop their jump timers on death
           // (so a pending jump cannot fire at the respawn point), but
-          // only the first one barks: one bark per death.
+          // only the first one barks: one bark per death. The audio
+          // death bark above is suppressed when a bot is active so the
+          // bot bark is the sole speech queued for the death (#48).
           let barked = false;
           if (assignments.steer.kind === "bot") {
             steerBotPartner.handleWorldEvent(event);

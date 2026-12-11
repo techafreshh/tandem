@@ -99,7 +99,10 @@ export interface AudioSystem {
   playDing: () => void;
   playConfettiHiss: () => void;
   bark: (text: string) => void;
-  handleWorldEvent: (event: WorldEvent) => void;
+  handleWorldEvent: (
+    event: WorldEvent,
+    options?: { suppressDeathBark?: boolean },
+  ) => void;
   setMuted: (muted: boolean) => void;
   toggleMute: () => boolean;
   setVolume: (volume: number) => void;
@@ -808,9 +811,14 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
   // --- World events ---------------------------------------------------------------
   // emitDeath in world.ts fires death+splat+respawn in the same step, so the
   // death arm alone covers sound and bark; splat/respawn are explicit no-ops
-  // here to avoid triple-firing.
+  // here to avoid triple-firing. Callers whose bot partner will bark on the
+  // same death pass suppressDeathBark so only the bot bark queues (#48);
+  // the splat SFX is never suppressed.
 
-  function handleWorldEvent(event: WorldEvent): void {
+  function handleWorldEvent(
+    event: WorldEvent,
+    options?: { suppressDeathBark?: boolean },
+  ): void {
     switch (event.type) {
       case "spring":
         playBoing();
@@ -818,8 +826,10 @@ export function createAudioSystem(deps: AudioDeps = {}): AudioSystem {
         break;
       case "death":
         playSplat();
-        if (event.cause === "fall") bark("NOOO!");
-        bark("AGAIN!");
+        if (!options?.suppressDeathBark) {
+          if (event.cause === "fall") bark("NOOO!");
+          bark("AGAIN!");
+        }
         break;
       case "checkpoint":
         playPop();
