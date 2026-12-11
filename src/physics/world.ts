@@ -55,6 +55,14 @@ export type WorldEvent =
       respawnY: number;
     }
   | { type: "crumble-fall"; platformId: string; x: number; y: number }
+  | {
+      type: "swap";
+      index: number;
+      triggerX: number;
+      x: number;
+      y: number;
+      count: number;
+    }
   | { type: "star"; starId: string; x: number; y: number; stars: number }
   | {
       type: "cannon";
@@ -110,6 +118,7 @@ export interface WorldCounters {
   checkpointActivations: number;
   crumbleFalls: number;
   starPickups: number;
+  swapEvents: number;
 }
 
 export interface WorldState {
@@ -122,6 +131,7 @@ export interface WorldState {
   respawn: { x: number; y: number };
   activeCheckpointIndex: number;
   activeCheckpointId: string | null;
+  firedSwapIndexes: number[];
   counters: WorldCounters;
   lastSpringVelocity: number;
   lastSpringAt: number;
@@ -166,6 +176,7 @@ export function createWorldState(def: WorldDef = createRoom1WorldDef()): WorldSt
     respawn: { ...def.spawn },
     activeCheckpointIndex: -1,
     activeCheckpointId: null,
+    firedSwapIndexes: [],
     counters: {
       springEvents: 0,
       spikeDeaths: 0,
@@ -174,6 +185,7 @@ export function createWorldState(def: WorldDef = createRoom1WorldDef()): WorldSt
       checkpointActivations: 0,
       crumbleFalls: 0,
       starPickups: 0,
+      swapEvents: 0,
     },
     lastSpringVelocity: 0,
     lastSpringAt: -1,
@@ -218,6 +230,7 @@ export function resetWorldState(world: WorldState, body?: BodyState): void {
   world.respawn = { ...world.def.spawn };
   world.activeCheckpointIndex = -1;
   world.activeCheckpointId = null;
+  world.firedSwapIndexes = [];
   world.counters = {
     springEvents: 0,
     spikeDeaths: 0,
@@ -226,6 +239,7 @@ export function resetWorldState(world: WorldState, body?: BodyState): void {
     checkpointActivations: 0,
     crumbleFalls: 0,
     starPickups: 0,
+    swapEvents: 0,
   };
   world.lastSpringVelocity = 0;
   world.lastSpringAt = -1;
@@ -485,6 +499,27 @@ export function stepWorld(
       });
     });
 
+    // Role swaps: an unfired trigger fires the first step the body is at
+    // or past it, regardless of grounded state or height — swaps happen
+    // mid-flight and mid-spring (PRD §7.4), and the positional latch also
+    // catches teleport-past arrivals. Fires exactly once per trigger per
+    // run: stays fired after death (ownership stays swapped), re-armed
+    // only by resetWorldState.
+    (world.def.swapAtX ?? []).forEach((triggerX: number, index: number) => {
+      if (world.firedSwapIndexes.includes(index)) return;
+      if (body.x < triggerX) return;
+      world.firedSwapIndexes.push(index);
+      world.counters.swapEvents++;
+      emit(world, events, {
+        type: "swap",
+        index,
+        triggerX,
+        x: body.x,
+        y: body.y,
+        count: world.counters.swapEvents,
+      });
+    });
+
     // Crumbles: stand timer runs only while actually stood on.
     if (body.grounded && body.groundPlatformId !== null) {
       for (const platform of world.platforms) {
@@ -593,6 +628,9 @@ export interface WorldSnapshot {
   door: Rect & { x: number; y: number; width: number; height: number };
   springEvents: number;
   springCount: number;
+  swapEvents: number;
+  swapCount: number;
+  firedSwapIndexes: number[];
   spikeDeaths: number;
   fallDeaths: number;
   cannonVolleys: number;
@@ -712,6 +750,9 @@ export function worldSnapshot(world: WorldState): WorldSnapshot {
     },
     springEvents: world.counters.springEvents,
     springCount: world.counters.springEvents,
+    swapEvents: world.counters.swapEvents,
+    swapCount: world.counters.swapEvents,
+    firedSwapIndexes: [...world.firedSwapIndexes],
     spikeDeaths: world.counters.spikeDeaths,
     fallDeaths: world.counters.fallDeaths,
     cannonVolleys: world.counters.cannonVolleys,

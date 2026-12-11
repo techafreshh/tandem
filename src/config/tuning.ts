@@ -31,6 +31,8 @@ export const TUNING = {
   SPLAT_TIME: 0.4,
   CRUMBLE_TIME: 0.6,
   CANNON_PERIOD: 2.4,
+  // Role-swap banner stays readable well past the 0.8 s minimum.
+  SWAP_BANNER_TIME: 1.2,
 } as const;
 
 /** Room 1: flat ground with one gap (x 0.5..2.5). */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TUNING } from "../config/tuning";
 import { createRoom1WorldDef } from "../rooms/hazards";
+import { ROOM_DEFS, worldDefForRoom } from "../rooms/roomDefs";
 import { createBodyState, resetBodyForRestart, type RoleInput } from "./body";
 import {
   createWorldState,
@@ -278,6 +279,127 @@ describe("stars", () => {
     expect(body.deaths).toBe(1);
     expect(world.counters.starPickups).toBe(1);
     expect(world.stars.find((star) => star.id === "r1-star-ground")?.collected).toBe(true);
+  });
+});
+
+describe("role swaps", () => {
+  function setupRoom(roomIndex: number) {
+    const world = createWorldState(worldDefForRoom(ROOM_DEFS[roomIndex]));
+    const body = createBodyState();
+    return { world, body };
+  }
+  const right: RoleInput = { axis: 1, jumpHeld: false, jumpPressed: false };
+
+  it("Room 7: crossing the trigger fires exactly once; standing there never re-fires", () => {
+    const { world, body } = setupRoom(6);
+    // On the right-hand ground, east of the trigger at x=0 over the gap.
+    body.x = 1.6;
+    body.y = TUNING.BODY_HALF_H;
+    const events = stepWorld(world, body, idle, DT);
+    expect(events.filter((e) => e.type === "swap")).toEqual([
+      expect.objectContaining({ type: "swap", index: 0, triggerX: 0, count: 1 }),
+    ]);
+    expect(world.counters.swapEvents).toBe(1);
+    const snapshot = worldSnapshot(world);
+    expect(snapshot.swapEvents).toBe(1);
+    expect(snapshot.swapCount).toBe(1);
+    expect(snapshot.firedSwapIndexes).toEqual([0]);
+
+    const again = stepN(world, body, 60, right);
+    expect(again.filter((e) => e.type === "swap")).toHaveLength(0);
+    expect(world.counters.swapEvents).toBe(1);
+  });
+
+  it("Room 7: fires mid-air (not grounded) while crossing", () => {
+    const { world, body } = setupRoom(6);
+    body.x = -0.2;
+    body.y = 3;
+    body.vy = 5;
+    let fired: Extract<WorldEvent, { type: "swap" }> | undefined;
+    let groundedAtFire: boolean | undefined;
+    for (let i = 0; i < 10 && !fired; i++) {
+      const events = stepWorld(world, body, right, DT);
+      fired = events.find((e): e is Extract<WorldEvent, { type: "swap" }> => e.type === "swap");
+      if (fired) groundedAtFire = body.grounded;
+    }
+    expect(fired).toBeDefined();
+    expect(groundedAtFire).toBe(false);
+    expect(fired?.y).toBeGreaterThan(1);
+    expect(body.vy).not.toBe(0);
+  });
+
+  it("teleport-past arrival fires on the next step (positional latch)", () => {
+    const { world, body } = setupRoom(6);
+    body.x = 3;
+    body.y = TUNING.BODY_HALF_H + 2;
+    const events = stepWorld(world, body, idle, DT);
+    expect(events.filter((e) => e.type === "swap")).toHaveLength(1);
+    expect(world.counters.swapEvents).toBe(1);
+  });
+
+  it("Room 10: both triggers fire, twice total, latched in order", () => {
+    const { world, body } = setupRoom(9);
+    body.x = -2.1;
+    body.y = TUNING.BODY_HALF_H;
+    const first = stepWorld(world, body, idle, DT);
+    expect(first.filter((e) => e.type === "swap")).toEqual([
+      expect.objectContaining({ type: "swap", index: 0, triggerX: -2.2, count: 1 }),
+    ]);
+    body.x = 2.5;
+    body.y = TUNING.BODY_HALF_H;
+    body.vx = 0;
+    body.vy = 0;
+    const second = stepWorld(world, body, idle, DT);
+    expect(second.filter((e) => e.type === "swap")).toEqual([
+      expect.objectContaining({ type: "swap", index: 1, triggerX: 2.4, count: 2 }),
+    ]);
+    expect(world.counters.swapEvents).toBe(2);
+    expect(worldSnapshot(world).firedSwapIndexes).toEqual([0, 1]);
+  });
+
+  it("resetWorldState re-arms triggers", () => {
+    const { world, body } = setupRoom(6);
+    body.x = 1.6;
+    body.y = TUNING.BODY_HALF_H;
+    stepWorld(world, body, idle, DT);
+    expect(world.counters.swapEvents).toBe(1);
+    resetWorldState(world, body);
+    expect(world.counters.swapEvents).toBe(0);
+    expect(world.firedSwapIndexes).toEqual([]);
+    body.x = 1.6;
+    body.y = TUNING.BODY_HALF_H;
+    const events = stepWorld(world, body, idle, DT);
+    expect(events.filter((e) => e.type === "swap")).toHaveLength(1);
+    expect(world.counters.swapEvents).toBe(1);
+  });
+
+  it("Room 1 (no triggers): crossing x=0 fires nothing", () => {
+    const { world, body } = setup();
+    body.x = -0.2;
+    body.y = 1.6;
+    body.vy = 4;
+    const events = stepN(world, body, 20, right);
+    expect(body.x).toBeGreaterThan(0);
+    expect(events.filter((e) => e.type === "swap")).toHaveLength(0);
+    expect(world.counters.swapEvents).toBe(0);
+    expect(worldSnapshot(world).firedSwapIndexes).toEqual([]);
+  });
+
+  it("Room 9: a death after firing leaves the swap latched (no re-fire, no un-swap)", () => {
+    const { world, body } = setupRoom(8);
+    body.x = 1;
+    body.y = TUNING.BODY_HALF_H;
+    const fired = stepWorld(world, body, idle, DT);
+    expect(fired.filter((e) => e.type === "swap")).toHaveLength(1);
+    // Touch the spikes (x -0.4..0.3): death respawns at spawn, swap stays.
+    body.x = -0.05;
+    body.y = TUNING.BODY_HALF_H;
+    stepWorld(world, body, idle, DT);
+    expect(body.deaths).toBe(1);
+    expect(world.counters.swapEvents).toBe(1);
+    expect(world.firedSwapIndexes).toEqual([0]);
+    const again = stepN(world, body, 30);
+    expect(again.filter((e) => e.type === "swap")).toHaveLength(0);
   });
 });
 

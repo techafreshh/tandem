@@ -3,10 +3,13 @@ import type { RoleInput } from "../physics/body";
 import { createKeyboardState, keyDownState, keyUpState } from "./keyboard";
 import {
   claimRole,
+  cloneRoleAssignments,
   combineRoleInputs,
   createRoleAssignments,
   createRoleSource,
   INPUT_SOURCE_KINDS,
+  sourceOwnerLabel,
+  swapRoleAssignments,
   type InputSourceKind,
 } from "./roles";
 
@@ -128,6 +131,87 @@ describe("role sources", () => {
     expect(source.sample()).toEqual(frames[1]);
     expect(source.sample()).toEqual(idle);
     expect(source.sample()).toEqual(idle);
+  });
+});
+
+describe("swapRoleAssignments", () => {
+  it("exchanges P1/P2 human owners between STEER and HOP", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "hop");
+    claimRole(assignments, "steer");
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "human", player: 2 });
+    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
+    expect(assignments.soloBoth).toBe(false);
+  });
+
+  it("exchanges a human owner with the bot", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "steer");
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "bot" });
+    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
+    expect(assignments.soloBoth).toBe(false);
+  });
+
+  it("exchanges bot and script, preserving script frames", () => {
+    const frames: RoleInput[] = [
+      { axis: 1, jumpHeld: false, jumpPressed: false },
+      { axis: 0, jumpHeld: true, jumpPressed: true },
+    ];
+    const assignments = {
+      steer: { kind: "bot" as const },
+      hop: { kind: "script" as const, frames },
+      soloBoth: false,
+    };
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "script", frames });
+    expect(assignments.hop).toEqual({ kind: "bot" });
+  });
+
+  it("solo-both P1/P1 stays soloBoth after swap", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "steer");
+    claimRole(assignments, "hop");
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "human", player: 1 });
+    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
+    expect(assignments.soloBoth).toBe(true);
+  });
+
+  it("a double swap restores the original owners", () => {
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "hop");
+    claimRole(assignments, "steer");
+    swapRoleAssignments(assignments);
+    swapRoleAssignments(assignments);
+    expect(assignments.steer).toEqual({ kind: "human", player: 1 });
+    expect(assignments.hop).toEqual({ kind: "human", player: 2 });
+    expect(assignments.soloBoth).toBe(false);
+  });
+
+  it("clone is independent: script frames array is copied", () => {
+    const assignments = {
+      steer: { kind: "script" as const, frames: [{ ...idle }] },
+      hop: { kind: "human" as const, player: 2 as const },
+      soloBoth: false,
+    };
+    const clone = cloneRoleAssignments(assignments);
+    if (clone.steer.kind === "script") clone.steer.frames.push({ ...idle });
+    clone.hop = { kind: "bot" };
+    expect(assignments.steer.kind).toBe("script");
+    if (assignments.steer.kind === "script") {
+      expect(assignments.steer.frames).toHaveLength(1);
+    }
+    expect(assignments.hop).toEqual({ kind: "human", player: 2 });
+    expect(clone.soloBoth).toBe(assignments.soloBoth);
+  });
+
+  it("sourceOwnerLabel tags every source kind", () => {
+    expect(sourceOwnerLabel({ kind: "human", player: 1 })).toBe("P1");
+    expect(sourceOwnerLabel({ kind: "human", player: 2 })).toBe("P2");
+    expect(sourceOwnerLabel({ kind: "bot" })).toBe("BOT");
+    expect(sourceOwnerLabel({ kind: "script", frames: [] })).toBe("SCRIPT");
   });
 });
 

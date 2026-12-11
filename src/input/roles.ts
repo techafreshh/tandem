@@ -66,6 +66,48 @@ export function claimRole(
   return assignments.hop;
 }
 
+/** Deep-enough copy: sources are flat, except script frame arrays. */
+function cloneInputSource(source: InputSource): InputSource {
+  return source.kind === "script"
+    ? { kind: "script", frames: [...source.frames] }
+    : { ...source };
+}
+
+export function cloneRoleAssignments(
+  assignments: RoleAssignments,
+): RoleAssignments {
+  return {
+    steer: cloneInputSource(assignments.steer),
+    hop: cloneInputSource(assignments.hop),
+    soloBoth: assignments.soloBoth,
+  };
+}
+
+/**
+ * Exchanges STEER/HOP ownership mid-run (issue #11): the InputSource objects
+ * swap roles, so who drives each role changes while the physical keymap
+ * for STEER/HOP (sampled by role in createRoleSource) stays put.
+ */
+export function swapRoleAssignments(
+  assignments: RoleAssignments,
+): RoleAssignments {
+  const steer = cloneInputSource(assignments.hop);
+  const hop = cloneInputSource(assignments.steer);
+  assignments.steer = steer;
+  assignments.hop = hop;
+  assignments.soloBoth =
+    steer.kind === "human" &&
+    hop.kind === "human" &&
+    steer.player === hop.player;
+  return assignments;
+}
+
+/** Short owner tag for HUD/state surfaces: `P1` / `P2` / `BOT` / `SCRIPT`. */
+export function sourceOwnerLabel(source: InputSource): string {
+  if (source.kind === "human") return `P${source.player}`;
+  return source.kind === "bot" ? "BOT" : "SCRIPT";
+}
+
 export interface RoleSource {
   kind: InputSourceKind;
   role: RoleId;
