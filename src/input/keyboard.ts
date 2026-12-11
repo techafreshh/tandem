@@ -1,0 +1,150 @@
+import type { RoleId } from "./roles";
+
+export const PREVENT_DEFAULT_CODES = new Set([
+  "Space",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+]);
+
+/** Minimal shape shared by real KeyboardEvents and synthetic test events. */
+export interface KeyEventLike {
+  code?: string;
+  key?: string;
+  repeat?: boolean;
+}
+
+export interface KeyboardState {
+  heldCodes: Set<string>;
+  jumpPressedQueued: boolean;
+}
+
+export function createKeyboardState(): KeyboardState {
+  return { heldCodes: new Set<string>(), jumpPressedQueued: false };
+}
+
+export function keyCodeFor(event: KeyEventLike): string {
+  if (event.code) return event.code;
+  // Fallback for synthetic events that only set `key`.
+  switch (event.key) {
+    case "a":
+    case "A":
+      return "KeyA";
+    case "d":
+    case "D":
+      return "KeyD";
+    case " ":
+    case "Spacebar":
+      return "Space";
+    case "ArrowLeft":
+    case "ArrowRight":
+    case "ArrowUp":
+    case "ArrowDown":
+      return event.key;
+    default:
+      return "";
+  }
+}
+
+export function isJumpCode(code: string): boolean {
+  return code === "Space" || code === "ArrowUp";
+}
+
+/** Locked co-op map: STEER A/D (+arrows), HOP Space (ArrowUp keeps its jump). */
+export function roleForCode(code: string): RoleId | null {
+  switch (code) {
+    case "KeyA":
+    case "KeyD":
+    case "ArrowLeft":
+    case "ArrowRight":
+      return "steer";
+    case "Space":
+    case "ArrowUp":
+      return "hop";
+    default:
+      return null;
+  }
+}
+
+export interface KeyDownResult {
+  code: string;
+  /** Role claimed by this keydown, or null for repeats/unmapped keys. */
+  claimedRole: RoleId | null;
+}
+
+export function keyDownState(
+  state: KeyboardState,
+  event: KeyEventLike,
+): KeyDownResult {
+  const code = keyCodeFor(event);
+  if (!code) return { code: "", claimedRole: null };
+  if (!event.repeat && isJumpCode(code)) state.jumpPressedQueued = true;
+  state.heldCodes.add(code);
+  return { code, claimedRole: event.repeat ? null : roleForCode(code) };
+}
+
+export function keyUpState(state: KeyboardState, event: KeyEventLike): string {
+  const code = keyCodeFor(event);
+  if (!code) return "";
+  state.heldCodes.delete(code);
+  return code;
+}
+
+export function clearKeyboardState(state: KeyboardState): void {
+  state.heldCodes.clear();
+  state.jumpPressedQueued = false;
+}
+
+export function steerAxis(state: KeyboardState): -1 | 0 | 1 {
+  const right = state.heldCodes.has("KeyD") || state.heldCodes.has("ArrowRight") ? 1 : 0;
+  const left = state.heldCodes.has("KeyA") || state.heldCodes.has("ArrowLeft") ? 1 : 0;
+  return (right - left) as -1 | 0 | 1;
+}
+
+export function hopHeld(state: KeyboardState): boolean {
+  return state.heldCodes.has("Space") || state.heldCodes.has("ArrowUp");
+}
+
+/** Returns and clears the queued jump edge (consumed by the first step). */
+export function consumeHopPressed(state: KeyboardState): boolean {
+  const pressed = state.jumpPressedQueued;
+  state.jumpPressedQueued = false;
+  return pressed;
+}
+
+export interface KeyboardCallbacks {
+  onClaim?: (role: RoleId) => void;
+  onFirstKey?: () => void;
+}
+
+/** Thin DOM wiring: all state logic lives in the pure functions above. */
+export function attachKeyboard(
+  target: Window,
+  state: KeyboardState,
+  callbacks: KeyboardCallbacks = {},
+): () => void {
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const { code, claimedRole } = keyDownState(state, event);
+    if (!code) return;
+    if (PREVENT_DEFAULT_CODES.has(code)) event.preventDefault();
+    callbacks.onFirstKey?.();
+    if (claimedRole) callbacks.onClaim?.(claimedRole);
+  };
+  const onKeyUp = (event: KeyboardEvent): void => {
+    const code = keyCodeFor(event);
+    if (!code) return;
+    if (PREVENT_DEFAULT_CODES.has(code)) event.preventDefault();
+    keyUpState(state, event);
+  };
+  const onBlur = (): void => clearKeyboardState(state);
+
+  target.addEventListener("keydown", onKeyDown);
+  target.addEventListener("keyup", onKeyUp);
+  target.addEventListener("blur", onBlur);
+  return () => {
+    target.removeEventListener("keydown", onKeyDown);
+    target.removeEventListener("keyup", onKeyUp);
+    target.removeEventListener("blur", onBlur);
+  };
+}
