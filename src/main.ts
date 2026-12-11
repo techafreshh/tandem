@@ -50,6 +50,12 @@ import {
   type GameMode,
 } from "./ui/pause";
 import { mountResults } from "./ui/results";
+import {
+  isVerifyRequested,
+  mountVerifyReport,
+  runVerifySuite,
+  verifyReportLines,
+} from "./verify/scripted";
 
 declare global {
   interface Window {
@@ -612,4 +618,18 @@ function animate(now: number): void {
   renderer.render(scene, camera);
 }
 
+// Verify mode (issue #14): with `?verify=1`, run the scripted-input
+// suite headlessly on fresh sim state before the first frame. It never
+// touches the live scene, save store, audio, HUD, or game mode, so
+// normal play without the flag is completely unchanged.
+function runVerifyMode(): void {
+  if (!isVerifyRequested(window.location.search)) return;
+  const report = runVerifySuite();
+  for (const line of verifyReportLines(report)) {
+    console.log(line);
+  }
+  mountVerifyReport(report);
+}
+
+runVerifyMode();
 requestAnimationFrame(animate);
