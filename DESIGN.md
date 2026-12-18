@@ -118,7 +118,9 @@ Type scale (all from `index.html`; weight/size):
 | Cabinet status | 26px / 900 | Role word plus key hint below |
 | Solo / results rank / versus HUD | 24px / 900 | `#solo-both`, `#results-rank`, `#hud-versus` |
 | Map tile number | 22px / 900 | |
-| HUD stats / panel stats / buttons | 20px / 900 and 18px / 800 | HUD stats 20px/900, `line-height: 1.4` |
+| HUD stats (`#hud-stats`) | 20px / 900 | `line-height: 1.4` |
+| Panel stats (`.panel-stat`) | 20px / 800 | `line-height: 1.5` |
+| Buttons / `.hud` | 18px / 800 | `.panel button`, `#map-open`, `#versus-toggle`, `.hud` |
 | Hint | 16px / 600 | Bottom-center control reminder |
 | Map tile name / time / lock | 16px / 800, 15px / 700, 13px / 900 | |
 | Cabinet hint | 14px / 700 at 0.75 opacity | Secondary to the status line |
@@ -199,7 +201,9 @@ From `createBlob`/`updateBlobVisual` in `src/render/blob.ts`:
 - **Eyes:** pupils track the held steer axis directly, limited to
   `0.055` X / `0.035` Y travel (`PUPIL_MAX_OFFSET_X/Y`) so the pupil edge
   stays inside the eye white; a small vertical drift follows velocity.
-- **Feet:** alternate a `0.035` bob while running grounded; at rest.
+- **Feet:** alternate a `0.035` bob while running grounded (grounded
+  with a non-zero steer axis); otherwise the bob is `0` and the feet
+  rest at their base position (at rest, airborne, or not steering).
 - **Giant-head mutator:** multiplies the finished envelope scale so
   squash/stretch keep working at the bigger size.
 

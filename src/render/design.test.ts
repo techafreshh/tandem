@@ -49,6 +49,7 @@ describe("DESIGN.md visual source of truth (#103)", () => {
   const design = readRepoFile("DESIGN.md");
   const indexHtml = readRepoFile("index.html");
   const toysSource = readRepoFile("src/render/toys.ts");
+  const blobSource = readRepoFile("src/render/blob.ts");
   const readme = readRepoFile("README.md");
 
   it("carries every required section heading", () => {
@@ -142,6 +143,45 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     const normalized = design.replace(/\s+/g, " ");
     expect(normalized).toContain('.panel button[aria-pressed="true"]');
     expect(normalized).toContain("no pressed-visual rule");
+  });
+
+  it("splits the HUD/panel/button type scale accurately", () => {
+    // Each documented row is pinned on both sides: DESIGN.md states it
+    // and index.html ships it.
+    expect(design).toContain(
+      "| HUD stats (`#hud-stats`) | 20px / 900 | `line-height: 1.4` |",
+    );
+    expect(design).toContain(
+      "| Panel stats (`.panel-stat`) | 20px / 800 | `line-height: 1.5` |",
+    );
+    expect(design).toContain(
+      "| Buttons / `.hud` | 18px / 800 |",
+    );
+    expect(indexHtml).toMatch(
+      /#hud-stats\s*\{[^}]*font-size:\s*20px[^}]*font-weight:\s*900[^}]*line-height:\s*1\.4/,
+    );
+    expect(indexHtml).toMatch(
+      /\.panel-stat\s*\{[^}]*font-size:\s*20px[^}]*font-weight:\s*800[^}]*line-height:\s*1\.5/,
+    );
+    expect(indexHtml).toMatch(
+      /\.hud\s*\{[^}]*font-size:\s*18px[^}]*font-weight:\s*800/,
+    );
+    expect(indexHtml).toMatch(
+      /\.panel button\s*\{[^}]*font-size:\s*18px[^}]*font-weight:\s*800/,
+    );
+  });
+
+  it("states the blob feet rest behavior", () => {
+    const normalized = design.replace(/\s+/g, " ");
+    expect(normalized).toContain(
+      "alternate a `0.035` bob while running grounded",
+    );
+    expect(normalized).toContain("otherwise the bob is `0`");
+    expect(normalized).toContain("feet rest at their base position");
+    // blob.ts: bob applies only when grounded with a non-zero axis.
+    expect(blobSource).toContain("pose.grounded && clampedAxis !== 0");
+    expect(blobSource).toContain("* 0.035");
+    expect(blobSource).toContain(": 0;");
   });
 
   it("is linked from README.md", () => {
