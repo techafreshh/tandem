@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TUNING } from "../config/tuning";
-import { createBodyState, type RoleInput } from "../physics/body";
+import { createBodyState, resetBodyForRestart, type RoleInput } from "../physics/body";
 import {
   createWorldState,
   currentSolids,
@@ -22,6 +22,7 @@ import {
   resetVersusCrumblesOnDeath,
   syncVersusCrumbles,
   syncVersusStars,
+  versusHeadStartSpawn,
   versusResultText,
   versusScoreString,
 } from "./versus";
@@ -417,5 +418,48 @@ describe("twin-world crumbles (#62)", () => {
     expect(mover1.rect.maxX).toBeCloseTo(mover2.rect.maxX, 10);
     expect(mover1.rect.minY).toBeCloseTo(mover2.rect.minY, 10);
     expect(mover1.rect.maxY).toBeCloseTo(mover2.rect.maxY, 10);
+  });
+});
+
+describe("versus campaign head start (#101)", () => {
+  const spawn = { x: -6, y: 0.45 };
+  const seeded = [3, 3, 0, 0, 0, 0, 0, 0, 0, 0];
+
+  it("P1 (campaign holder) starts 1 tile ahead when stars are saved; P2 does not", () => {
+    expect(versusHeadStartSpawn(spawn, 1, seeded)).toEqual({ x: -5, y: 0.45 });
+    expect(versusHeadStartSpawn(spawn, 2, seeded)).toEqual({ x: -6, y: 0.45 });
+  });
+
+  it("offset is exactly 1 tile regardless of star total, and zero stars is a tie", () => {
+    expect(versusHeadStartSpawn(spawn, 1, [1])).toEqual({ x: -5, y: 0.45 });
+    expect(versusHeadStartSpawn(spawn, 1, [3, 3, 3, 3])).toEqual({ x: -5, y: 0.45 });
+    const zeros = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    expect(versusHeadStartSpawn(spawn, 1, zeros)).toEqual(spawn);
+    expect(versusHeadStartSpawn(spawn, 2, zeros)).toEqual(spawn);
+    expect(versusHeadStartSpawn(spawn, 1, [])).toEqual(spawn);
+  });
+
+  it("returns a fresh object and never mutates the input spawn", () => {
+    const input = { x: -6, y: 0.45 };
+    const result = versusHeadStartSpawn(input, 1, seeded);
+    expect(result).not.toBe(input);
+    expect(input).toEqual({ x: -6, y: 0.45 });
+  });
+
+  it("clamps x into the body band instead of leaving the world", () => {
+    const edge = { x: 7.55, y: 0.45 };
+    expect(versusHeadStartSpawn(edge, 1, seeded).x).toBe(8 - TUNING.BODY_HALF_W);
+  });
+
+  it("head start becomes the pre-checkpoint respawn point via resetBodyForRestart", () => {
+    const p1 = createBodyState();
+    resetBodyForRestart(p1, versusHeadStartSpawn(spawn, 1, seeded));
+    expect(p1.x).toBe(-5);
+    expect(p1.respawnX).toBe(-5);
+
+    const p2 = createBodyState();
+    resetBodyForRestart(p2, versusHeadStartSpawn(spawn, 2, seeded));
+    expect(p2.x).toBe(-6);
+    expect(p2.respawnX).toBe(-6);
   });
 });

@@ -91,7 +91,7 @@ import {
   nextRound,
   recordBubbleWrap,
   recordRoundWin,
-  recordStar,
+  recordStar, versusHeadStartSpawn,
   replayRound,
   resetVersusCrumblesOnDeath,
   syncVersusCrumbles,
@@ -596,14 +596,13 @@ function exitVersus(): void {
 
 /** Round reset: both bodies/worlds fresh at spawn; match scores kept. */
 function resetVersusRound(snapCamera: boolean): void {
-  // Worlds re-arm their stars below, so per-round star ids must clear
-  // here too — this is also the pause-restart path, which never calls
-  // nextRound/replayRound.
+  // Worlds re-arm below; also pause-restart, which skips nextRound/replayRound.
+  const campaignStars = saveStore.get().stars;
   clearCollectedStarIds(versusMatch);
   resetWorldState(world, state);
-  resetBodyForRestart(state, world.def.spawn);
+  resetBodyForRestart(state, versusHeadStartSpawn(world.def.spawn, 1, campaignStars));
   resetWorldState(p2World, p2State);
-  resetBodyForRestart(p2State, p2World.def.spawn);
+  resetBodyForRestart(p2State, versusHeadStartSpawn(p2World.def.spawn, 2, campaignStars));
   lastP1Input = { axis: 0, jumpHeld: false, jumpPressed: false };
   lastP2Input = { axis: 0, jumpHeld: false, jumpPressed: false };
   lastSteerInput = { ...lastP1Input };

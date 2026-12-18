@@ -238,6 +238,35 @@ export function bubbleWrapFor(
 }
 
 /**
+ * Round-start spawn with the campaign head start (#101, PRD §7.6):
+ * the save holds one shared campaign profile, so P1 is the campaign
+ * holder and P2 the guest (0 campaign stars by definition). When the
+ * campaign total is > 0, P1 spawns exactly
+ * `VERSUS_HEAD_START_TILES` (1) ahead — flat regardless of star
+ * count, since uncapped per-star scaling would clamp into doors or
+ * stand over gaps. Zero stars is a tie: nobody moves. The result is
+ * clamped into the world band like `bubbleWrapFor` and never mutates
+ * the input spawn; `resetBodyForRestart` makes it the respawn point.
+ */
+export function versusHeadStartSpawn(
+  spawn: BodyPosition,
+  player: VersusPlayer,
+  campaignStars: readonly number[],
+): BodyPosition {
+  const total = campaignStars.reduce(
+    (sum, stars) => sum + (Number.isFinite(stars) && stars > 0 ? stars : 0),
+    0,
+  );
+  const offset =
+    player === 1 && total > 0 ? TUNING.VERSUS_HEAD_START_TILES : 0;
+  const x = Math.min(
+    Math.max(spawn.x + offset, -8 + TUNING.BODY_HALF_W),
+    8 - TUNING.BODY_HALF_W,
+  );
+  return { x, y: spawn.y };
+}
+
+/**
  * Teleports a body to the bubble-wrap spot: velocity and jump timers
  * zeroed, splat pop started. Respawn point and a running star burst are
  * deliberately untouched — the wrap is a catch-up, not a death.
