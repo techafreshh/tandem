@@ -270,7 +270,7 @@ export function createToysVisual(world: WorldState): ToysVisual {
   confettiMesh.name = "confetti-pool";
   confettiMesh.frustumCulled = false;
   confettiMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const white = new THREE.Color(0xffffff);
+  const white = new THREE.Color(CARNIVAL_COLORS.white);
   for (let i = 0; i < confetti.capacity; i++) {
     confettiMesh.setColorAt(i, white);
   }

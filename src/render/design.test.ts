@@ -410,6 +410,34 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     }
   });
 
+  it("keeps the confetti white init on the token, not a literal copy (#113)", () => {
+    const confettiSlice = sliceBetween(
+      toysSource,
+      "const confetti =",
+      "group.add(confettiMesh)",
+    );
+    expect(confettiSlice, "confetti pool init").toContain(
+      "new THREE.Color(CARNIVAL_COLORS.white)",
+    );
+    // CARNIVAL_COLORS.white is the canonical white value; referencing
+    // the token here keeps this guard itself literal-free.
+    expect(
+      containsCodeHex(confettiSlice, CARNIVAL_COLORS.white),
+      "confetti init white literal",
+    ).toBe(false);
+    expect(
+      containsCodeHex(toysSource, CARNIVAL_COLORS.white),
+      "toys.ts white literal",
+    ).toBe(false);
+    const duplication = sliceBetween(
+      design,
+      "Known duplication:",
+      "**Change rule:**",
+    ).replace(/\s+/g, " ");
+    expect(duplication).toContain("CARNIVAL_COLORS.white");
+    expect(duplication).toContain("confetti");
+  });
+
   it("pins the one-screen-at-a-time matrix against screenVisibilityForMode", () => {
     // Same literal objects as src/ui/screens.test.ts: the function must
     // ship the matrix DESIGN.md tabulates.
