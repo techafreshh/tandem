@@ -82,12 +82,12 @@ not core `CARNIVAL_COLORS` tokens:
 - **HOP = pink.** Cabinet border `#FF2E88`, HUD text `#D81B60`. The
   co-op blob's default body is the same pink (`#FF2E88`,
   `src/render/blob.ts`).
-- **Pressed toggle = pink on cream (`.panel` buttons only).** A
-  `.panel button[aria-pressed="true"]` inverts to a `#FF2E88` background
-  with `#FFF8E7` text — in practice the pause mutators. The versus toggle
-  (`#versus-toggle`) and mute button (`#audio-mute`) expose `aria-pressed`
-  but have no pressed-visual rule in `index.html`, so they render
-  identically pressed or unpressed.
+- **Pressed toggle = pink on cream.** One shared rule in `index.html`
+  lists `.panel button[aria-pressed="true"]`,
+  `#versus-toggle[aria-pressed="true"]`, and
+  `#audio-mute[aria-pressed="true"]`; all three invert to a `#FF2E88`
+  background with `#FFF8E7` text (in practice the pause mutators, the
+  versus toggle, and the mute button).
 - **Focus = sky outline.** Every interactive element shows
   `:focus-visible` as a `3px` solid `#29B6F6` outline with `2px` offset.
 - **Labels always travel with color.** Cabinets ("BOT — STEER" / "A / D or
@@ -237,8 +237,13 @@ From the `<style>` block and body of `index.html`, and
 - **Z-index scale:** interactive chrome (audio controls, map-open,
   versus toggle) `5`, campaign map `6`, versus HUD `7`, banners `8`,
   verify output `9`.
-- **States:** disabled buttons at `0.45` opacity; locked map tiles at
-  `0.55` opacity with `not-allowed` cursor.
+- **States:** disabled buttons at `0.45` opacity. Locked campaign-map
+  tiles render at that same effective `0.45` opacity / `default` cursor —
+  not the `0.55` / `not-allowed` of `.map-tile.is-locked` — because locked
+  tiles are disabled buttons inside `.panel`, and
+  `.panel button:disabled` (specificity 0-2-1) outranks
+  `.map-tile.is-locked` (0-2-0); the `.is-locked` rule is shadowed for
+  locked tiles.
 
 ## Motion
 
@@ -271,8 +276,12 @@ What ships today (documented, not aspirational):
   HOP coding never depends on hue alone.
 - `:focus-visible` shows a `3px` solid `#29B6F6` outline, offset `2px`, on
   every button, the volume slider, and the toggles.
-- Disabled buttons dim to `0.45` opacity; locked map tiles dim to `0.55`
-  and switch the cursor to `not-allowed` — state is never color-only.
+- Disabled buttons dim to `0.45` opacity with the `default` cursor.
+  Locked map tiles are disabled buttons inside `.panel`, so they share
+  that effective rendering (`.panel button:disabled` outranks the
+  shadowed `.map-tile.is-locked` `0.55` / `not-allowed` rule) — state is
+  never color-only (locked tiles also carry the 🔒 LOCKED label and a
+  "locked" aria-label).
 - Hiding a screen blurs any focused element inside it
   (`src/ui/screens.ts`), so a hidden button cannot swallow a later Space
   press.

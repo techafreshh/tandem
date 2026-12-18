@@ -50,6 +50,7 @@ describe("DESIGN.md visual source of truth (#103)", () => {
   const indexHtml = readRepoFile("index.html");
   const toysSource = readRepoFile("src/render/toys.ts");
   const blobSource = readRepoFile("src/render/blob.ts");
+  const mapSource = readRepoFile("src/ui/map.ts");
   const readme = readRepoFile("README.md");
 
   it("carries every required section heading", () => {
@@ -73,21 +74,25 @@ describe("DESIGN.md visual source of truth (#103)", () => {
       CARNIVAL_COLORS.yellow,
       CARNIVAL_COLORS.purple,
     ]);
-    const cycleLine = design
-      .split("\n")
-      .find(
-        (line) =>
-          line.includes("pink") &&
-          line.includes("lime") &&
-          line.includes("sky") &&
-          line.includes("yellow") &&
-          line.includes("purple"),
-      );
-    expect(cycleLine, "accent cycle line missing").toBeDefined();
-    const positions = ACCENT_NAMES.map((name) => cycleLine!.indexOf(name));
+    // Scope to the Accent cycle section itself: a document-wide search
+    // would match the Confetti row instead and miss a reordered section.
+    const sectionStart = design.indexOf("### Accent cycle");
+    expect(sectionStart, "Accent cycle heading missing").toBeGreaterThan(-1);
+    const sectionEnd = design.indexOf("### CSS derivatives", sectionStart);
+    expect(sectionEnd, "CSS derivatives heading missing").toBeGreaterThan(
+      sectionStart,
+    );
+    const section = design
+      .slice(sectionStart, sectionEnd)
+      .replace(/\s+/g, " ");
+    expect(section).toContain("pink, lime, sky, yellow, purple");
+    expect(section).toContain(
+      "`#FF2E88`, `#7ED321`, `#29B6F6`, `#FFC107`, `#7C5CFF`",
+    );
+    const positions = ACCENT_NAMES.map((name) => section.indexOf(name));
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
     for (const value of ACCENT_COLORS) {
-      expect(design).toContain(hexOf(value));
+      expect(section).toContain(hexOf(value));
     }
   });
 
@@ -136,13 +141,46 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     ).toBe(true);
   });
 
-  it("scopes the pressed-toggle inversion to .panel buttons", () => {
-    // Only one pressed-visual rule ships, and it is scoped to .panel.
-    expect(indexHtml.match(/\[aria-pressed="true"\]/g)).toHaveLength(1);
-    expect(indexHtml).toContain('.panel button[aria-pressed="true"]');
+  it("shares the pressed-toggle inversion across panel, versus, and mute", () => {
+    // One shared rule lists all three selectors (#110).
+    const rule = indexHtml.match(
+      /\.panel button\[aria-pressed="true"\]([^{]*)\{([^}]*)\}/,
+    );
+    expect(rule, "shared pressed rule missing in index.html").not.toBeNull();
+    expect(rule![1]).toContain('#versus-toggle[aria-pressed="true"]');
+    expect(rule![1]).toContain('#audio-mute[aria-pressed="true"]');
+    expect(rule![2]).toContain("background: #ff2e88");
+    expect(rule![2]).toContain("color: #fff8e7");
     const normalized = design.replace(/\s+/g, " ");
     expect(normalized).toContain('.panel button[aria-pressed="true"]');
-    expect(normalized).toContain("no pressed-visual rule");
+    expect(normalized).toContain('#versus-toggle[aria-pressed="true"]');
+    expect(normalized).toContain('#audio-mute[aria-pressed="true"]');
+    expect(normalized).not.toContain("no pressed-visual rule");
+  });
+
+  it("states the locked-tile cascade outcome, not the shadowed rule", () => {
+    // Both CSS rules ship; the disabled rule (0-2-1) outranks .is-locked
+    // (0-2-0), and locked tiles are disabled buttons inside .panel.
+    expect(indexHtml).toMatch(
+      /\.panel button:disabled\s*\{[^}]*opacity:\s*0\.45[^}]*cursor:\s*default/,
+    );
+    expect(indexHtml).toMatch(
+      /\.map-tile\.is-locked\s*\{[^}]*opacity:\s*0\.55[^}]*cursor:\s*not-allowed/,
+    );
+    expect(indexHtml).toContain('id="campaign-map" class="overlay panel"');
+    expect(mapSource).toContain('"map-tile is-locked"');
+    expect(mapSource).toContain("button.disabled = true");
+    const normalized = design.replace(/\s+/g, " ");
+    expect(normalized).toContain(
+      "Locked campaign-map tiles render at that same effective `0.45` opacity",
+    );
+    expect(normalized).toContain(
+      "`.panel button:disabled` (specificity 0-2-1) outranks `.map-tile.is-locked` (0-2-0)",
+    );
+    expect(normalized).not.toContain(
+      "locked map tiles at `0.55` opacity with `not-allowed` cursor",
+    );
+    expect(normalized).not.toContain("switch the cursor to `not-allowed`");
   });
 
   it("splits the HUD/panel/button type scale accurately", () => {
