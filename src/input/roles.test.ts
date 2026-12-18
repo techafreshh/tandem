@@ -51,13 +51,23 @@ describe("claim state machine", () => {
     expect(assignments.soloBoth).toBe(false);
   });
 
-  it("STEER then HOP is solo-both for P1", () => {
+  it("STEER then HOP is ordinary 2P: STEER is P1, HOP is P2", () => {
     const assignments = createRoleAssignments();
     claimRole(assignments, "steer");
     claimRole(assignments, "hop");
     expect(assignments.steer).toEqual({ kind: "human", player: 1 });
-    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
-    expect(assignments.soloBoth).toBe(true);
+    expect(assignments.hop).toEqual({ kind: "human", player: 2 });
+    expect(assignments.soloBoth).toBe(false);
+  });
+
+  it("both press orders yield identical assignments", () => {
+    const steerFirst = createRoleAssignments();
+    claimRole(steerFirst, "steer");
+    claimRole(steerFirst, "hop");
+    const hopFirst = createRoleAssignments();
+    claimRole(hopFirst, "hop");
+    claimRole(hopFirst, "steer");
+    expect(steerFirst).toEqual(hopFirst);
   });
 
   it("HOP then STEER is ordinary 2P, not solo", () => {
@@ -101,14 +111,14 @@ describe("claim state machine", () => {
     expect(assignments.hop).toEqual({ kind: "human", player: 2 });
     expect(assignments.soloBoth).toBe(false);
 
-    const solo = createRoleAssignments();
-    claimRole(solo, "steer");
-    claimRole(solo, "hop");
-    claimRole(solo, "hop");
-    claimRole(solo, "steer");
-    expect(solo.hop).toEqual({ kind: "human", player: 1 });
-    expect(solo.steer).toEqual({ kind: "human", player: 1 });
-    expect(solo.soloBoth).toBe(true);
+    const both = createRoleAssignments();
+    claimRole(both, "steer");
+    claimRole(both, "hop");
+    claimRole(both, "hop");
+    claimRole(both, "steer");
+    expect(both.hop).toEqual({ kind: "human", player: 2 });
+    expect(both.steer).toEqual({ kind: "human", player: 1 });
+    expect(both.soloBoth).toBe(false);
   });
 });
 
@@ -162,11 +172,11 @@ describe("compositionFor (issue #13)", () => {
     expect(compositionFor(assignments)).toBe("solo+bot");
   });
 
-  it("STEER then HOP is solo-both", () => {
+  it("STEER then HOP is 2p", () => {
     const assignments = createRoleAssignments();
     claimRole(assignments, "steer");
     claimRole(assignments, "hop");
-    expect(compositionFor(assignments)).toBe("solo-both");
+    expect(compositionFor(assignments)).toBe("2p");
   });
 
   it("HOP then STEER is 2p", () => {
@@ -177,9 +187,11 @@ describe("compositionFor (issue #13)", () => {
   });
 
   it("post-swap solo-both stays solo-both and post-swap 2p stays 2p", () => {
-    const solo = createRoleAssignments();
-    claimRole(solo, "steer");
-    claimRole(solo, "hop");
+    const solo = {
+      steer: { kind: "human" as const, player: 1 as const },
+      hop: { kind: "human" as const, player: 1 as const },
+      soloBoth: true,
+    };
     swapRoleAssignments(solo);
     expect(compositionFor(solo)).toBe("solo-both");
 
@@ -471,9 +483,11 @@ describe("swapRoleAssignments", () => {
   });
 
   it("solo-both P1/P1 stays soloBoth after swap", () => {
-    const assignments = createRoleAssignments();
-    claimRole(assignments, "steer");
-    claimRole(assignments, "hop");
+    const assignments = {
+      steer: { kind: "human" as const, player: 1 as const },
+      hop: { kind: "human" as const, player: 1 as const },
+      soloBoth: true,
+    };
     swapRoleAssignments(assignments);
     expect(assignments.steer).toEqual({ kind: "human", player: 1 });
     expect(assignments.hop).toEqual({ kind: "human", player: 1 });

@@ -15,6 +15,7 @@ import {
 } from "./keyboard";
 import {
   claimRole,
+  cloneRoleAssignments,
   compositionFor,
   createRoleAssignments,
   createRoleSource,
@@ -45,8 +46,13 @@ interface CompositionRun {
   steps: number;
 }
 
-function runComposition(claims: readonly RoleId[]): CompositionRun {
-  const assignments = createRoleAssignments();
+function runComposition(
+  claims: readonly RoleId[],
+  seeded?: RoleAssignments,
+): CompositionRun {
+  const assignments = seeded
+    ? cloneRoleAssignments(seeded)
+    : createRoleAssignments();
   for (const role of claims) claimRole(assignments, role);
 
   const keyboard = createKeyboardState();
@@ -126,8 +132,12 @@ function runComposition(claims: readonly RoleId[]): CompositionRun {
 }
 
 describe("party compositions complete Room 1 (issue #13)", () => {
-  it("solo-both: A then Space claims, one human drives both roles to the door", () => {
-    const run = runComposition(["steer", "hop"]);
+  it("solo-both: seeded P1/P1 assignment, one human drives both roles to the door", () => {
+    const run = runComposition([], {
+      steer: { kind: "human", player: 1 },
+      hop: { kind: "human", player: 1 },
+      soloBoth: true,
+    });
     expect(run.assignments.soloBoth).toBe(true);
     expect(compositionFor(run.assignments)).toBe("solo-both");
     expect(run.steerSource.kind).toBe("human");
@@ -154,8 +164,8 @@ describe("party compositions complete Room 1 (issue #13)", () => {
     expect(run.steps).toBeLessThanOrEqual(MAX_STEPS);
   });
 
-  it("2P: Space then A claims, both roles human (bot fills neither)", () => {
-    const run = runComposition(["hop", "steer"]);
+  it("2P: A then Space claims, both roles human (bot fills neither)", () => {
+    const run = runComposition(["steer", "hop"]);
     expect(compositionFor(run.assignments)).toBe("2p");
     expect(run.assignments.soloBoth).toBe(false);
     expect(run.steerSource.kind).toBe("human");
