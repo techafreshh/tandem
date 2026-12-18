@@ -2,7 +2,21 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import {
+  JUMP_PLATEAU_SCALE_Y,
+  JUMP_PLATEAU_TIME,
+  JUMP_RECOVER_TIME,
+  LAND_PLATEAU_SCALE_Y,
+  LAND_PLATEAU_TIME,
+  LAND_RECOVER_TIME,
+  PUPIL_MAX_OFFSET_X,
+  PUPIL_MAX_OFFSET_Y,
+  SPLAT_EYE_POP,
+  SPLAT_FLAT_SCALE_Y,
+  SPLAT_WIDE_SCALE_X,
+} from "./blob";
 import { ACCENT_COLORS, CARNIVAL_COLORS } from "./carnival";
+import { screenVisibilityForMode } from "../ui/screens";
 
 // Repo root is two levels above src/render/.
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -17,6 +31,27 @@ function hexOf(value: number): string {
 
 function containsHex(source: string, value: number): boolean {
   return source.toUpperCase().includes(hexOf(value));
+}
+
+// TS sources ship numeric literals (0x…), not #-prefixed hex strings.
+function containsCodeHex(source: string, value: number): boolean {
+  return source
+    .toUpperCase()
+    .includes(`0X${value.toString(16).toUpperCase()}`);
+}
+
+function sliceBetween(
+  source: string,
+  startMarker: string,
+  endMarker?: string,
+): string {
+  const start = source.indexOf(startMarker);
+  expect(start, `marker missing: ${startMarker}`).toBeGreaterThan(-1);
+  const end = endMarker ? source.indexOf(endMarker, start) : source.length;
+  expect(end, `end marker missing after: ${startMarker}`).toBeGreaterThan(
+    start,
+  );
+  return source.slice(start, end);
 }
 
 const ACCENT_NAMES = ["pink", "lime", "sky", "yellow", "purple"] as const;
@@ -43,7 +78,8 @@ const CSS_DERIVATIVE_HEXES = [0xfff8e7, 0x0288d1, 0xd81b60] as const;
 
 const TOY_NEUTRAL_HEXES = [0xdfe6ee, 0x90a4ae, 0xb0bec5] as const;
 
-const FONT_STACK_PARTS = ["ui-rounded", "SF Pro Rounded"] as const;
+const FULL_FONT_STACK =
+  'ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", system-ui, sans-serif';
 
 describe("DESIGN.md visual source of truth (#103)", () => {
   const design = readRepoFile("DESIGN.md");
@@ -51,6 +87,8 @@ describe("DESIGN.md visual source of truth (#103)", () => {
   const toysSource = readRepoFile("src/render/toys.ts");
   const blobSource = readRepoFile("src/render/blob.ts");
   const mapSource = readRepoFile("src/ui/map.ts");
+  const sceneSource = readRepoFile("src/render/scene.ts");
+  const carnivalSource = readRepoFile("src/render/carnival.ts");
   const readme = readRepoFile("README.md");
 
   it("carries every required section heading", () => {
@@ -116,13 +154,13 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     }
   });
 
-  it("agrees with index.html on the font stack", () => {
-    for (const part of FONT_STACK_PARTS) {
-      expect(design, `DESIGN.md missing font part: ${part}`).toContain(part);
-      expect(indexHtml, `index.html missing font part: ${part}`).toContain(
-        part,
-      );
-    }
+  it("agrees with index.html on the full verbatim font stack", () => {
+    expect(design, "DESIGN.md missing the full font stack").toContain(
+      FULL_FONT_STACK,
+    );
+    expect(indexHtml, "index.html missing the full font stack").toContain(
+      FULL_FONT_STACK,
+    );
   });
 
   it("pairs STEER with sky and HOP with pink", () => {
@@ -207,6 +245,371 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     expect(indexHtml).toMatch(
       /\.panel button\s*\{[^}]*font-size:\s*18px[^}]*font-weight:\s*800/,
     );
+  });
+
+  it("pins the remaining type-scale rows against index.html", () => {
+    const rows = [
+      "| Title (`#title`) | 48px / 800 | `letter-spacing: 0.12em`, top 24px |",
+      "| Panel title | 36px / 900 | Pause, campaign map, results headings |",
+      "| Press to play | 28px / 700 | `letter-spacing: 0.08em` |",
+      "| Cabinet status | 26px / 900 | Role word plus key hint below |",
+      "| Solo / results rank / versus HUD | 24px / 900 | `#solo-both`, `#results-rank`, `#hud-versus` |",
+      "| Map tile number | 22px / 900 | |",
+      "| Hint | 16px / 600 | Bottom-center control reminder |",
+      "| Map tile name / time / lock | 16px / 800, 15px / 700, 13px / 900 | |",
+      "| Cabinet hint | 14px / 700 at 0.75 opacity | Secondary to the status line |",
+      "| Audio controls | 14px / 800 | |",
+      "| Verify output | monospace 13px | `#verify-output`, pre-wrapped |",
+      "| Banners (`#swap-banner`, `#versus-banner`) | `clamp(56px, 12vw, 110px)` / 900 | `letter-spacing: 0.08em`, `4px 4px 0 #26221C` text shadow |",
+    ];
+    for (const row of rows) {
+      expect(design, `DESIGN.md missing type-scale row: ${row}`).toContain(row);
+    }
+    const cssRules: Array<[string, RegExp]> = [
+      ["#title", /#title\s*\{[^}]*top:\s*24px[^}]*font-size:\s*48px[^}]*font-weight:\s*800[^}]*letter-spacing:\s*0\.12em/],
+      [".panel-title", /\.panel-title\s*\{[^}]*font-size:\s*36px[^}]*font-weight:\s*900/],
+      ["#press-to-play", /#press-to-play\s*\{[^}]*top:\s*96px[^}]*font-size:\s*28px[^}]*font-weight:\s*700[^}]*letter-spacing:\s*0\.08em/],
+      [".cabinet-status", /\.cabinet-status\s*\{[^}]*font-size:\s*26px[^}]*font-weight:\s*900/],
+      ["#solo-both", /#solo-both\s*\{[^}]*font-size:\s*24px[^}]*font-weight:\s*900/],
+      ["#results-rank", /#results-rank\s*\{[^}]*font-size:\s*24px[^}]*font-weight:\s*900/],
+      ["#hud-versus", /#hud-versus\s*\{[^}]*font-size:\s*24px[^}]*font-weight:\s*900/],
+      [".map-tile-number", /\.map-tile-number\s*\{[^}]*font-size:\s*22px[^}]*font-weight:\s*900/],
+      ["#hint", /#hint\s*\{[^}]*font-size:\s*16px[^}]*font-weight:\s*600/],
+      [".map-tile-name", /\.map-tile-name\s*\{[^}]*font-size:\s*16px[^}]*font-weight:\s*800/],
+      [".map-tile-time", /\.map-tile-time\s*\{[^}]*font-size:\s*15px[^}]*font-weight:\s*700/],
+      [".map-tile-lock", /\.map-tile-lock\s*\{[^}]*font-size:\s*13px[^}]*font-weight:\s*900/],
+      [".cabinet-hint", /\.cabinet-hint\s*\{[^}]*font-size:\s*14px[^}]*font-weight:\s*700[^}]*opacity:\s*0\.75/],
+      ["#audio-controls", /#audio-controls\s*\{[^}]*font-size:\s*14px[^}]*font-weight:\s*800/],
+      ["#verify-output", /#verify-output\s*\{[^}]*font-family:\s*monospace[^}]*font-size:\s*13px/],
+      ["#swap-banner", /#swap-banner\s*\{[^}]*font-size:\s*clamp\(56px,\s*12vw,\s*110px\)[^}]*font-weight:\s*900[^}]*letter-spacing:\s*0\.08em[^}]*text-shadow:\s*4px 4px 0 #26221c/],
+      ["#versus-banner", /#versus-banner\s*\{[^}]*font-size:\s*clamp\(56px,\s*12vw,\s*110px\)[^}]*font-weight:\s*900[^}]*letter-spacing:\s*0\.08em[^}]*text-shadow:\s*4px 4px 0 #26221c/],
+    ];
+    for (const [selector, rule] of cssRules) {
+      expect(indexHtml, `index.html type scale drift for ${selector}`).toMatch(rule);
+    }
+    // Display text is uppercase in the markup; no text-transform ships.
+    expect(indexHtml).not.toContain("text-transform");
+  });
+
+  it("pins world-object color semantics against toys.ts and scene.ts", () => {
+    const rows = [
+      "| Static platform | lime `#7ED321` slab |",
+      "| Moving platform | yellow deck, ink stripe along the top edge, pink direction chevrons at both ends |",
+      '| Crumbling platform | alternating pink and cream segments ("crumbling candy") |',
+      "| Spikes | ink base bar with `#DFE6EE` cone teeth |",
+      "| Spring | ink base, `#90A4AE` coil bars, pink launch pad |",
+      "| Checkpoint | ink pole, yellow base disc; flag is lime `#7ED321` when active, `#B0BEC5` when inactive |",
+      "| Cannon | ink base, yellow wheels, sky barrel, pink muzzle |",
+      "| Star (collectible) | yellow 5-point star |",
+      "| Confetti | the accent cycle (pink, lime, sky, yellow, purple), pooled particles |",
+      "| Door | sky frame `#29B6F6`, `skyLight` panel `#81D4FA`, yellow knob `#FFC107` |",
+    ];
+    for (const row of rows) {
+      expect(design, `DESIGN.md missing world-object row: ${row}`).toContain(row);
+    }
+    // Each branch is scoped between stable markers so a coincidental
+    // color elsewhere in toys.ts cannot satisfy a moved branch.
+    const staticSlice = sliceBetween(
+      toysSource,
+      'def.kind === "static"',
+      'else if (def.kind === "moving")',
+    );
+    expect(staticSlice, "static platform branch").toContain(
+      "CARNIVAL_COLORS.lime",
+    );
+    const movingSlice = sliceBetween(
+      toysSource,
+      'def.kind === "moving"',
+      "// Crumbling candy",
+    );
+    for (const fragment of [
+      "CARNIVAL_COLORS.yellow",
+      "CARNIVAL_COLORS.ink",
+      "CARNIVAL_COLORS.pink",
+      "chevron",
+    ]) {
+      expect(movingSlice, `moving platform branch: ${fragment}`).toContain(fragment);
+    }
+    const crumblingSlice = sliceBetween(
+      toysSource,
+      "// Crumbling candy",
+      "mergeGroupByMaterial(platformGroup)",
+    );
+    for (const fragment of [
+      "CARNIVAL_COLORS.pink",
+      "CARNIVAL_COLORS.cream",
+      "% 2 === 0",
+    ]) {
+      expect(crumblingSlice, `crumbling branch: ${fragment}`).toContain(fragment);
+    }
+    const spikesSlice = sliceBetween(
+      toysSource,
+      "for (const spike of",
+      "const springCoils",
+    );
+    expect(spikesSlice, "spikes branch").toContain("CARNIVAL_COLORS.ink");
+    expect(containsCodeHex(spikesSlice, 0xdfe6ee), "spike teeth #DFE6EE").toBe(true);
+    const springSlice = sliceBetween(
+      toysSource,
+      "for (const spring of",
+      "const checkpointFlags",
+    );
+    expect(springSlice, "spring branch").toContain("CARNIVAL_COLORS.ink");
+    expect(containsCodeHex(springSlice, 0x90a4ae), "spring coils #90A4AE").toBe(true);
+    expect(springSlice, "spring branch").toContain("CARNIVAL_COLORS.pink");
+    const checkpointSlice = sliceBetween(
+      toysSource,
+      "for (const checkpoint of",
+      "const cannonBarrels",
+    );
+    expect(checkpointSlice, "checkpoint branch").toContain("CARNIVAL_COLORS.ink");
+    expect(checkpointSlice, "checkpoint branch").toContain(
+      "CARNIVAL_COLORS.yellow",
+    );
+    expect(containsCodeHex(checkpointSlice, 0xb0bec5), "inactive flag #B0BEC5").toBe(
+      true,
+    );
+    expect(toysSource).toContain(
+      "const target = active ? CARNIVAL_COLORS.lime : 0xb0bec5;",
+    );
+    const cannonSlice = sliceBetween(
+      toysSource,
+      "for (const cannon of",
+      "// Collectible stars",
+    );
+    for (const fragment of [
+      "CARNIVAL_COLORS.ink",
+      "CARNIVAL_COLORS.yellow",
+      "CARNIVAL_COLORS.sky",
+      "CARNIVAL_COLORS.pink",
+    ]) {
+      expect(cannonSlice, `cannon branch: ${fragment}`).toContain(fragment);
+    }
+    const starSlice = sliceBetween(
+      toysSource,
+      "// Collectible stars",
+      "const confetti =",
+    );
+    for (const fragment of ["CARNIVAL_COLORS.yellow", "i < 10", "0.36", "0.17"]) {
+      expect(starSlice, `star branch: ${fragment}`).toContain(fragment);
+    }
+    expect(toysSource).toContain(
+      "ACCENT_COLORS[particle.colorIndex % ACCENT_COLORS.length]",
+    );
+    const doorSlice = sliceBetween(
+      sceneSource,
+      "export function createDoorVisual",
+      "export function isSoftwareWebGLRenderer",
+    );
+    for (const value of [0x29b6f6, 0x81d4fa, 0xffc107]) {
+      expect(containsCodeHex(doorSlice, value), `door color ${hexOf(value)}`).toBe(
+        true,
+      );
+    }
+  });
+
+  it("pins the one-screen-at-a-time matrix against screenVisibilityForMode", () => {
+    // Same literal objects as src/ui/screens.test.ts: the function must
+    // ship the matrix DESIGN.md tabulates.
+    expect(screenVisibilityForMode("lobby")).toEqual({
+      lobbyChrome: true,
+      roomHud: false,
+      versusToggle: true,
+      mapOpen: true,
+    });
+    expect(screenVisibilityForMode("room")).toEqual({
+      lobbyChrome: false,
+      roomHud: true,
+      versusToggle: true,
+      mapOpen: false,
+    });
+    expect(screenVisibilityForMode("paused")).toEqual({
+      lobbyChrome: false,
+      roomHud: false,
+      versusToggle: false,
+      mapOpen: false,
+    });
+    expect(screenVisibilityForMode("results")).toEqual({
+      lobbyChrome: false,
+      roomHud: false,
+      versusToggle: false,
+      mapOpen: false,
+    });
+    expect(screenVisibilityForMode("map")).toEqual({
+      lobbyChrome: false,
+      roomHud: false,
+      versusToggle: false,
+      mapOpen: true,
+    });
+    const layoutSection = sliceBetween(
+      design,
+      "## UI layout and screens",
+      "## Motion",
+    );
+    for (const row of [
+      "| `lobby` | shown | hidden | shown | shown |",
+      "| `room` | hidden | shown | shown | hidden |",
+      "| `paused` | hidden | hidden | hidden | hidden |",
+      "| `results` | hidden | hidden | hidden | hidden |",
+      "| `map` | hidden | hidden | hidden | shown |",
+      "One screen at a time",
+    ]) {
+      expect(layoutSection, `layout section missing: ${row}`).toContain(row);
+    }
+  });
+
+  it("pins layout sizes, positions, pointer-events and z-index against index.html", () => {
+    const layoutSection = sliceBetween(
+      design,
+      "## UI layout and screens",
+      "## Motion",
+    );
+    const normalized = layoutSection.replace(/\s+/g, " ");
+    for (const fragment of [
+      "`100vw` × `100vh`",
+      "panels `320px` wide",
+      "`min(780px, 94vw)` with a 5-column tile grid",
+      "lobby cabinets `220px`",
+      "cabinets top `150px`, `20px` from their screen edge",
+      "press-to-play top `96px`",
+      "bottom `44px`",
+      "hint bottom `16px`",
+      "HUD stats top-left `16px`",
+      "audio controls top-right `16px`",
+      "panels centered",
+      "only `.panel`, `#map-open`, `#versus-toggle`, and `#audio-controls` re-enable pointers",
+      "interactive chrome (audio controls, map-open, versus toggle) `5`, campaign map `6`, versus HUD `7`, banners `8`, verify output `9`",
+    ]) {
+      expect(normalized, `layout section missing: ${fragment}`).toContain(fragment);
+    }
+    const cssRules: Array<[string, RegExp]> = [
+      ["#game-canvas", /#game-canvas\s*\{[^}]*width:\s*100vw[^}]*height:\s*100vh/],
+      [".overlay pointer-events", /\.overlay\s*\{[^}]*pointer-events:\s*none/],
+      [".panel pointer-events", /\.panel\s*\{[^}]*pointer-events:\s*auto/],
+      ["#map-open pointer-events", /#map-open\s*\{[^}]*pointer-events:\s*auto/],
+      ["#versus-toggle pointer-events", /#versus-toggle\s*\{[^}]*pointer-events:\s*auto/],
+      ["#audio-controls pointer-events", /#audio-controls\s*\{[^}]*pointer-events:\s*auto/],
+      [".panel width", /\.panel\s*\{[^}]*width:\s*320px/],
+      ["#campaign-map width", /#campaign-map\s*\{[^}]*width:\s*min\(780px,\s*94vw\)/],
+      [".map-grid columns", /\.map-grid\s*\{[^}]*grid-template-columns:\s*repeat\(5,/],
+      [".cabinet top/width", /\.cabinet\s*\{[^}]*top:\s*150px[^}]*width:\s*220px/],
+      [".cabinet-steer-wrap left", /\.cabinet-steer-wrap\s*\{[^}]*left:\s*20px/],
+      [".cabinet-hop-wrap right", /\.cabinet-hop-wrap\s*\{[^}]*right:\s*20px/],
+      [".hud bottom", /\.hud\s*\{[^}]*bottom:\s*44px/],
+      ["#hint bottom", /#hint\s*\{[^}]*bottom:\s*16px/],
+      ["#hud-stats position", /#hud-stats\s*\{[^}]*top:\s*16px[^}]*left:\s*16px/],
+      ["#audio-controls position", /#audio-controls\s*\{[^}]*top:\s*16px[^}]*right:\s*16px/],
+      [".panel centered", /\.panel\s*\{[^}]*top:\s*50%[^}]*left:\s*50%[^}]*transform:\s*translate\(-50%,\s*-50%\)/],
+      ["#audio-controls z-index", /#audio-controls\s*\{[^}]*z-index:\s*5/],
+      ["#map-open z-index", /#map-open\s*\{[^}]*z-index:\s*5/],
+      ["#versus-toggle z-index", /#versus-toggle\s*\{[^}]*z-index:\s*5/],
+      ["#campaign-map z-index", /#campaign-map\s*\{[^}]*z-index:\s*6/],
+      ["#hud-versus z-index", /#hud-versus\s*\{[^}]*z-index:\s*7/],
+      ["#swap-banner z-index", /#swap-banner\s*\{[^}]*z-index:\s*8/],
+      ["#versus-banner z-index", /#versus-banner\s*\{[^}]*z-index:\s*8/],
+      ["#verify-output z-index", /#verify-output\s*\{[^}]*z-index:\s*9/],
+    ];
+    for (const [label, rule] of cssRules) {
+      expect(indexHtml, `index.html layout drift: ${label}`).toMatch(rule);
+    }
+    // Exactly the four documented selectors re-enable pointers.
+    expect(indexHtml.match(/pointer-events:\s*auto/g)).toHaveLength(4);
+  });
+
+  it("pins the banner pop motion against index.html", () => {
+    expect(indexHtml).toMatch(
+      /#swap-banner\.swap-banner-show\s*\{[^}]*animation:\s*swap-pop\s+0\.45s\s+ease-out\s+both/,
+    );
+    expect(indexHtml).toMatch(
+      /#versus-banner\.versus-banner-show\s*\{[^}]*animation:\s*swap-pop\s+0\.45s\s+ease-out\s+both/,
+    );
+    for (const fragment of [
+      "@keyframes swap-pop",
+      "transform: scale(0.5)",
+      "transform: scale(1.15)",
+      "opacity: 1",
+    ]) {
+      expect(indexHtml, `index.html missing: ${fragment}`).toContain(fragment);
+    }
+    expect(indexHtml).toMatch(/#swap-banner\s*\{[^}]*color:\s*#ff2e88/);
+    expect(indexHtml).toMatch(/#versus-banner\s*\{[^}]*color:\s*#0288d1/);
+    const motionSection = sliceBetween(
+      design,
+      "## Motion",
+      "## Accessibility constraints",
+    ).replace(/\s+/g, " ");
+    expect(motionSection).toContain(
+      "`0.45s ease-out both`, scale `0.5 → 1.15 → 1`",
+    );
+    expect(motionSection).toContain(
+      "The SWAP! banner is pink (`#FF2E88`); the versus banner is darkened sky (`#0288D1`)",
+    );
+  });
+
+  it("pins toy, balloon and blob motion numbers against their sources", () => {
+    const balloonSlice = sliceBetween(
+      carnivalSource,
+      "export function updateCarnivalBackground",
+    );
+    expect(balloonSlice).toContain(
+      "balloon.baseX + Math.sin(elapsed * balloon.speed * 0.7 + balloon.phase) * 0.12",
+    );
+    expect(balloonSlice).toContain(
+      "balloon.baseY + Math.sin(elapsed * balloon.speed + balloon.phase) * 0.18",
+    );
+    const updateSlice = sliceBetween(toysSource, "export function updateToysVisual");
+    for (const fragment of [
+      "age / 0.22",
+      "coilGroup.scale.y = 0.55 + 0.45 * t",
+      "(1 - age / 0.25) * 0.16",
+      "Math.sin(world.time * 85) * 0.03 * urgency",
+      "starGroup.position.y = star.def.y + Math.sin(world.time * 3 + index) * 0.07",
+      "starGroup.rotation.z = world.time * 2 + index * 0.7",
+      "starGroup.visible = !star.collected",
+    ]) {
+      expect(updateSlice, `updateToysVisual missing: ${fragment}`).toContain(fragment);
+    }
+    expect(toysSource).toContain(
+      "confetti.spawnBurst(event.x, event.y, event.angle, event.count)",
+    );
+    expect(JUMP_PLATEAU_SCALE_Y).toBe(1.16);
+    expect(JUMP_PLATEAU_TIME).toBe(0.16);
+    expect(JUMP_RECOVER_TIME).toBe(0.1);
+    expect(LAND_PLATEAU_SCALE_Y).toBe(0.78);
+    expect(LAND_PLATEAU_TIME).toBe(0.16);
+    expect(LAND_RECOVER_TIME).toBe(0.12);
+    expect(SPLAT_FLAT_SCALE_Y).toBe(0.42);
+    expect(SPLAT_WIDE_SCALE_X).toBe(1.5);
+    expect(SPLAT_EYE_POP).toBe(1.55);
+    expect(PUPIL_MAX_OFFSET_X).toBe(0.055);
+    expect(PUPIL_MAX_OFFSET_Y).toBe(0.035);
+    const blobSection = sliceBetween(
+      design,
+      "## Blob character",
+      "## UI layout and screens",
+    ).replace(/\s+/g, " ");
+    for (const fragment of [
+      "plateau `1.16` scale Y for `0.16s`, recover over `0.1s`",
+      "plateau `0.78` scale Y for `0.16s`, recover over `0.12s`",
+      "`0.42` scale Y by `1.5` scale X with a `1.55` eye-pop",
+      "limited to `0.055` X / `0.035` Y travel",
+    ]) {
+      expect(blobSection, `blob section missing: ${fragment}`).toContain(fragment);
+    }
+    const motionSection = sliceBetween(
+      design,
+      "## Motion",
+      "## Accessibility constraints",
+    ).replace(/\s+/g, " ");
+    for (const fragment of [
+      "drifts on sine offsets in X and Y from its base position with its own phase/speed",
+      "bob `0.07` units",
+      "`0.55 → 1` over `0.22s`",
+      "kicks back `0.16` units along its aim over `0.25s`",
+      "jitters sideways, increasing with urgency as its fall timer runs down",
+    ]) {
+      expect(motionSection, `motion section missing: ${fragment}`).toContain(fragment);
+    }
   });
 
   it("states the blob feet rest behavior", () => {
