@@ -144,6 +144,21 @@ describe("toys visual", () => {
     }
   });
 
+  it("initializes every confetti instance white before the first burst (#113)", () => {
+    const world = createWorldState(createRoom1WorldDef());
+    const toys = createToysVisual(world);
+    expect(toys.confettiMesh.instanceColor).not.toBeNull();
+    if (!toys.confettiMesh.instanceColor) throw new Error("instanceColor missing");
+    const array = toys.confettiMesh.instanceColor.array as unknown as Float32Array;
+    expect(array).toHaveLength(toys.confetti.capacity * 3);
+    const expected = new THREE.Color(CARNIVAL_COLORS.white);
+    for (let i = 0; i < toys.confetti.capacity; i++) {
+      expect(array[i * 3]).toBeCloseTo(expected.r, 5);
+      expect(array[i * 3 + 1]).toBeCloseTo(expected.g, 5);
+      expect(array[i * 3 + 2]).toBeCloseTo(expected.b, 5);
+    }
+  });
+
   it("stops rewriting confetti instances once the pool drains (#18)", () => {
     const world = createWorldState(createRoom1WorldDef());
     const toys = createToysVisual(world);

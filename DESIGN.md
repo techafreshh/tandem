@@ -323,7 +323,9 @@ background in `src/render/scene.ts`, the default body `0xff2e88` and ink /
 white in `src/render/blob.ts`, and the player-2 blob `0x29b6f6` in
 `src/main.ts`. They are listed here so a palette change touches every
 copy; consolidating them into one token source is future work, not part
-of this document.
+of this document. The confetti pool initialization in
+`src/render/toys.ts` references `CARNIVAL_COLORS.white` instead of
+repeating `0xffffff`, so it is not a literal copy.
 
 **Change rule:** changing any value in this document requires updating
 the owning code in the same change — `src/render/design.test.ts` enforces
