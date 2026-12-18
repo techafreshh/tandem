@@ -41,9 +41,15 @@
         font-weight: 700;
         letter-spacing: 0.08em;
       }
-      #press-to-play.dismissed {
-        opacity: 0;
-        transition: opacity 0.3s;
+      #title[hidden],
+      #press-to-play[hidden],
+      #hint[hidden],
+      #hud-stats[hidden],
+      #hud-steer[hidden],
+      #hud-hop[hidden],
+      #versus-toggle[hidden],
+      .cabinet[hidden] {
+        display: none;
       }
       #hint {
         bottom: 16px;
@@ -400,11 +406,11 @@
     <div id="press-to-play" class="overlay">PRESS TO PLAY</div>
     <button type="button" id="map-open" class="overlay">Campaign map</button>
     <button type="button" id="versus-toggle" class="overlay" aria-pressed="false">VERSUS RACE</button>
-    <div class="overlay cabinet cabinet-steer-wrap">
+    <div id="cabinet-steer-wrap" class="overlay cabinet cabinet-steer-wrap">
       <div id="cabinet-steer" class="cabinet-status">BOT — STEER</div>
       <div class="cabinet-hint">A / D or ← →</div>
     </div>
-    <div class="overlay cabinet cabinet-hop-wrap">
+    <div id="cabinet-hop-wrap" class="overlay cabinet cabinet-hop-wrap">
       <div id="cabinet-hop" class="cabinet-status">BOT — HOP</div>
       <div class="cabinet-hint">SPACE</div>
     </div>
@@ -417,10 +423,10 @@
     <div id="swap-banner" class="overlay swap-banner" hidden>SWAP!</div>
     <div id="versus-banner" class="overlay" hidden></div>
     <div id="hud-versus" class="overlay" hidden></div>
-    <div id="hud-steer" class="overlay hud">BOT = STEER</div>
-    <div id="hud-hop" class="overlay hud">BOT = HOP</div>
-    <div id="hint" class="overlay">A/D STEER · SPACE JUMP</div>
-    <div id="hud-stats" class="overlay">
+    <div id="hud-steer" class="overlay hud" hidden>BOT = STEER</div>
+    <div id="hud-hop" class="overlay hud" hidden>BOT = HOP</div>
+    <div id="hint" class="overlay" hidden>A/D STEER · SPACE JUMP</div>
+    <div id="hud-stats" class="overlay" hidden>
       <div id="hud-room-name">Meet your hands</div>
       <div id="hud-deaths">DEATHS: 0</div>
       <div id="hud-time">TIME: 0:00.0</div>

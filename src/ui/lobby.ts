@@ -36,7 +36,6 @@ export function soloBothText(assignments: RoleAssignments): string {
 
 export interface Lobby {
   update: (assignments: RoleAssignments) => void;
-  dismissPressToPlay: () => void;
 }
 
 function requiredElement(id: string): HTMLElement {
@@ -45,7 +44,10 @@ function requiredElement(id: string): HTMLElement {
   return element;
 }
 
-/** Wires the lobby cabinets/HUD to role assignments; stays mounted in play. */
+/**
+ * Wires the lobby cabinets/HUD role text to assignments. Text only:
+ * screen visibility (including `#solo-both`) is owned by screens.ts.
+ */
 export function mountLobby(
   assignments: RoleAssignments = createRoleAssignments(),
 ): Lobby {
@@ -54,7 +56,6 @@ export function mountLobby(
   const hudSteer = requiredElement("hud-steer");
   const hudHop = requiredElement("hud-hop");
   const soloBoth = requiredElement("solo-both");
-  const pressToPlay = requiredElement("press-to-play");
 
   const lobby: Lobby = {
     update(current: RoleAssignments) {
@@ -63,14 +64,6 @@ export function mountLobby(
       hudSteer.textContent = hudLabelText("steer", current);
       hudHop.textContent = hudLabelText("hop", current);
       soloBoth.textContent = soloBothText(current);
-      if (current.soloBoth) {
-        soloBoth.removeAttribute("hidden");
-      } else {
-        soloBoth.setAttribute("hidden", "");
-      }
-    },
-    dismissPressToPlay() {
-      pressToPlay.classList.add("dismissed");
     },
   };
 
