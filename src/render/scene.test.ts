@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { TUNING } from "../config/tuning";
 import { ROOM_DEFS } from "../rooms/roomDefs";
 import {
+  applyCameraTilt,
+  cameraRenderFields,
   createLeaderCameraState,
   disposeGroup,
   fitCamera,
@@ -82,6 +84,53 @@ describe("leader camera (#15)", () => {
     expect(state.x).toBeCloseTo(-4);
     expect(camera.position.x).toBeCloseTo(-4);
     expect(camera.right - camera.left).toBeCloseTo(TUNING.VERSUS_VIEW_WIDTH);
+  });
+});
+
+describe("camera tilt (#102)", () => {
+  it("applyCameraTilt rolls the camera and returns radians", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    fitCamera(camera, 1280, 720);
+    const radians = applyCameraTilt(camera, 3);
+    expect(radians).toBeCloseTo(THREE.MathUtils.degToRad(3));
+    expect(camera.rotation.z).toBeCloseTo(radians);
+    // Framing is untouched by the roll.
+    expect(camera.right - camera.left).toBeCloseTo(16);
+    expect(camera.top).toBeCloseTo(5.5);
+    expect(applyCameraTilt(camera, 0)).toBe(0);
+    expect(camera.rotation.z).toBe(0);
+  });
+
+  it("cameraRenderFields reports the live tilt in rad and deg aliases", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    fitCamera(camera, 1280, 720);
+    camera.position.set(1.5, TUNING.VIEW_CENTER_Y, 10);
+    applyCameraTilt(camera, 3);
+    const fields = cameraRenderFields(camera);
+    expect(fields.cameraX).toBeCloseTo(1.5);
+    expect(fields.cameraY).toBeCloseTo(TUNING.VIEW_CENTER_Y);
+    expect(fields.cameraLeft).toBeCloseTo(camera.left);
+    expect(fields.cameraRight).toBeCloseTo(camera.right);
+    expect(fields.screenWidth).toBeCloseTo(camera.right - camera.left);
+    expect(fields.viewWidth).toBe(fields.screenWidth);
+    expect(fields.cameraTilt).toBeCloseTo(camera.rotation.z);
+    expect(fields.cameraTiltRadians).toBeCloseTo(camera.rotation.z);
+    expect(fields.cameraRotation).toBeCloseTo(camera.rotation.z);
+    expect(fields.cameraRotationZ).toBeCloseTo(camera.rotation.z);
+    expect(fields.tilt).toBeCloseTo(camera.rotation.z);
+    expect(fields.cameraTiltDegrees).toBeCloseTo(3);
+    expect(fields.tiltDegrees).toBeCloseTo(3);
+  });
+
+  it("levels every room except Room 2 by its room data", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    for (const room of ROOM_DEFS) {
+      applyCameraTilt(camera, room.cameraTiltDegrees);
+      const fields = cameraRenderFields(camera);
+      expect(fields.cameraTiltDegrees, room.name).toBeCloseTo(room.cameraTiltDegrees);
+      expect(fields.cameraTilt, room.name).toBeCloseTo(camera.rotation.z);
+    }
+    expect(ROOM_DEFS[1].cameraTiltDegrees).toBe(3);
   });
 });
 

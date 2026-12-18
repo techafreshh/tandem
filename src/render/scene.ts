@@ -34,6 +34,90 @@ export function fitCamera(
   camera.updateProjectionMatrix();
 }
 
+/**
+ * Rolls the camera about its Z axis by `tiltDegrees` (render-only,
+ * #102) and returns the applied roll in radians. Framing math
+ * (`fitCamera`, leader camera) never touches `rotation.z`, so the
+ * per-frame call in `main.ts` is the single guarantee the room's
+ * tilt survives resize/leader paths.
+ */
+export function applyCameraTilt(
+  camera: THREE.OrthographicCamera,
+  tiltDegrees: number,
+): number {
+  const radians = THREE.MathUtils.degToRad(tiltDegrees);
+  camera.rotation.z = radians;
+  return radians;
+}
+
+/** Live camera fields exposed by both `__tandem` snapshots. */
+export interface CameraRenderFields {
+  cameraX: number;
+  cameraY: number;
+  cameraLeft: number;
+  cameraRight: number;
+  cameraTop: number;
+  cameraBottom: number;
+  screenWidth: number;
+  viewWidth: number;
+  /** Camera roll in radians (canonical, = `camera.rotation.z`). */
+  cameraTilt: number;
+  /** Camera roll in radians. */
+  cameraTiltRadians: number;
+  /** Camera roll in degrees. */
+  cameraTiltDegrees: number;
+  /** `camera.rotation.z` in radians. */
+  cameraRotation: number;
+  /** `camera.rotation.z` in radians. */
+  cameraRotationZ: number;
+  /** `camera.rotation.z` in degrees. */
+  cameraRotationDegrees: number;
+  /** Camera roll in radians. */
+  tilt: number;
+  /** Camera roll in degrees. */
+  tiltDegrees: number;
+  /** Camera roll in radians. */
+  cameraRoll: number;
+  /** Camera roll in degrees. */
+  cameraRollDegrees: number;
+  /** `camera.rotation.z` in radians. */
+  rotationZ: number;
+}
+
+/**
+ * Reads position, frustum, and tilt from the actual camera, so the
+ * snapshots report what is rendered that frame (tilt aliases mirror
+ * the repo's exhaustive-alias snapshot pattern).
+ */
+export function cameraRenderFields(
+  camera: THREE.OrthographicCamera,
+): CameraRenderFields {
+  const radians = camera.rotation.z;
+  const degrees = THREE.MathUtils.radToDeg(radians);
+  const width = camera.right - camera.left;
+  return {
+    cameraX: camera.position.x,
+    cameraY: camera.position.y,
+    cameraLeft: camera.left,
+    cameraRight: camera.right,
+    cameraTop: camera.top,
+    cameraBottom: camera.bottom,
+    screenWidth: width,
+    viewWidth: width,
+    cameraTilt: radians,
+    cameraTiltRadians: radians,
+    cameraTiltDegrees: degrees,
+    cameraRotation: radians,
+    cameraRotationZ: radians,
+    cameraRotationDegrees: degrees,
+    tilt: radians,
+    tiltDegrees: degrees,
+    cameraRoll: radians,
+    cameraRollDegrees: degrees,
+    rotationZ: radians,
+  };
+}
+
 export interface LeaderCameraState {
   x: number;
 }
@@ -79,6 +163,21 @@ export function updateLeaderCamera(
   fitCamera(camera, width, height, TUNING.VERSUS_VIEW_WIDTH);
   camera.position.set(state.x, TUNING.VIEW_CENTER_Y, 10);
   return state.x;
+}
+
+/** Live blob/toys render fields shared by both `__tandem` snapshots. */
+export function blobRenderFields(blob: BlobVisual, toys: ToysVisual) {
+  return {
+    blobScaleX: blob.group.scale.x,
+    blobScaleY: blob.group.scale.y,
+    scaleX: blob.group.scale.x,
+    scaleY: blob.group.scale.y,
+    pupilOffsetX: blob.pupilOffsetX,
+    pupilOffsetY: blob.pupilOffsetY,
+    splatActive: blob.splatActive,
+    splatTimer: blob.splatTimer,
+    confettiActive: toys.confetti.activeCount(),
+  };
 }
 
 /** Snaps the leader camera straight to its target (round resets). */
