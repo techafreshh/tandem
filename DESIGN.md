@@ -252,7 +252,7 @@ the ambient carnival life:
 
 - **Banner pop:** `#swap-banner` and `#versus-banner` share the
   `swap-pop` keyframes — `0.45s ease-out both`, scale `0.5 → 1.15 → 1`
-  (opacity held at 1). The SWAP! banner is pink; the versus banner is sky.
+  (opacity held at 1). The SWAP! banner is pink (`#FF2E88`); the versus banner is darkened sky (`#0288D1`).
 - **Balloon bob** (`src/render/carnival.ts`): each balloon drifts on
   sine offsets in X and Y from its base position with its own phase/speed.
 - **Star spin/bob** (`src/render/toys.ts`): live stars rotate continuously
