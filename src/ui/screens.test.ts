@@ -236,3 +236,25 @@ describe("index.html screen elements (#99)", () => {
     expect(html).not.toContain("dismissed");
   });
 });
+
+describe("index.html pressed visuals (#110)", () => {
+  const html = readRepoFile("index.html");
+
+  function pressedRule(): { selectors: string; body: string } {
+    const m = html.match(/\.panel button\[aria-pressed="true"\]([^{]*)\{([^}]*)\}/);
+    if (!m) throw new Error("panel pressed rule not found in index.html");
+    return { selectors: m[1], body: m[2] };
+  }
+
+  it("versus toggle and mute share the panel pressed rule", () => {
+    const { selectors } = pressedRule();
+    expect(selectors).toContain('#versus-toggle[aria-pressed="true"]');
+    expect(selectors).toContain('#audio-mute[aria-pressed="true"]');
+  });
+
+  it("the shared rule inverts background and text color", () => {
+    const { body } = pressedRule();
+    expect(body).toContain("background: #ff2e88");
+    expect(body).toContain("color: #fff8e7");
+  });
+});
