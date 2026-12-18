@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MUTATOR_DEFS } from "../mutators/mutators";
 import {
+  modeAfterClaim,
   modeAfterPauseToggle,
   modeIgnoresStartKey,
   mutatorToggleLabel,
@@ -20,11 +21,32 @@ describe("modeAfterPauseToggle", () => {
   it("leaves map unchanged", () => {
     expect(modeAfterPauseToggle("map")).toBe("map");
   });
+
+  it("leaves the lobby unchanged so Esc/P cannot start an unclaimed run (#98)", () => {
+    expect(modeAfterPauseToggle("lobby")).toBe("lobby");
+  });
+});
+
+describe("modeAfterClaim (#98)", () => {
+  it("a lobby claim starts play", () => {
+    expect(modeAfterClaim("lobby")).toBe("room");
+  });
+
+  it("claims in every other mode change nothing", () => {
+    expect(modeAfterClaim("room")).toBe("room");
+    expect(modeAfterClaim("paused")).toBe("paused");
+    expect(modeAfterClaim("results")).toBe("results");
+    expect(modeAfterClaim("map")).toBe("map");
+  });
 });
 
 describe("modeIgnoresStartKey (#54)", () => {
   it("lets the start handler run in room mode", () => {
     expect(modeIgnoresStartKey("room")).toBe(false);
+  });
+
+  it("lets Enter start play from the lobby (#98)", () => {
+    expect(modeIgnoresStartKey("lobby")).toBe(false);
   });
 
   it("ignores Enter in paused, results, and map so focused buttons keep native activation", () => {

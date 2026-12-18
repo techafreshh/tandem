@@ -141,22 +141,16 @@ describe("formatBestTime", () => {
   });
 });
 
-describe("isMapOpenVisible (#38)", () => {
+describe("isMapOpenVisible (#38, #98)", () => {
   it.each([
-    ["room", true, true],
-    ["room", false, false],
-    ["paused", true, false],
-    ["paused", false, false],
-    ["results", true, false],
-    ["results", false, false],
-    ["map", true, true],
-    ["map", false, true],
-  ] as Array<[GameMode, boolean, boolean]>)(
-    "%s inLobby=%s -> %s",
-    (mode, inLobby, expected) => {
-      expect(isMapOpenVisible(mode, inLobby)).toBe(expected);
-    },
-  );
+    ["lobby", true],
+    ["room", false],
+    ["paused", false],
+    ["results", false],
+    ["map", true],
+  ] as Array<[GameMode, boolean]>)("%s -> %s", (mode, expected) => {
+    expect(isMapOpenVisible(mode)).toBe(expected);
+  });
 });
 
 // --- Fake DOM (mirrors results.test.ts) ------------------------------------

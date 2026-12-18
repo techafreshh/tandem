@@ -6,15 +6,17 @@ import {
   type MutatorSettings,
 } from "../mutators/mutators";
 
-export type GameMode = "room" | "paused" | "results" | "map";
+export type GameMode = "lobby" | "room" | "paused" | "results" | "map";
 
-/** Esc/P cycles room <-> paused; results and map are left alone. */
+/** Esc/P cycles room <-> paused; lobby, results and map are left alone. */
 export function modeAfterPauseToggle(mode: GameMode): GameMode {
   switch (mode) {
     case "room":
       return "paused";
     case "paused":
       return "room";
+    case "lobby":
+      return "lobby";
     case "results":
       return "results";
     case "map":
@@ -22,11 +24,17 @@ export function modeAfterPauseToggle(mode: GameMode): GameMode {
   }
 }
 
+/** A claim in the lobby starts play; claims elsewhere change no mode. */
+export function modeAfterClaim(mode: GameMode): GameMode {
+  return mode === "lobby" ? "room" : mode;
+}
+
 /**
  * Modes that own Enter natively: a focused button keeps browser
  * activation instead of the start handler running (cf. Space, #28).
  * Results is included because `resetRun` hid/blurred the panel before
- * the focused button's click could fire (#54).
+ * the focused button's click could fire (#54). Lobby is excluded on
+ * purpose: Enter there is PRESS TO PLAY and must start play (#98).
  */
 export function modeIgnoresStartKey(mode: GameMode): boolean {
   return mode === "paused" || mode === "results" || mode === "map";
