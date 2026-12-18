@@ -16,6 +16,7 @@ import {
   SPLAT_WIDE_SCALE_X,
 } from "./blob";
 import { ACCENT_COLORS, CARNIVAL_COLORS } from "./carnival";
+import { ROOM_DEFS } from "../rooms/roomDefs";
 import { screenVisibilityForMode } from "../ui/screens";
 
 // Repo root is two levels above src/render/.
@@ -88,6 +89,7 @@ describe("DESIGN.md visual source of truth (#103)", () => {
   const blobSource = readRepoFile("src/render/blob.ts");
   const mapSource = readRepoFile("src/ui/map.ts");
   const sceneSource = readRepoFile("src/render/scene.ts");
+  const mainSource = readRepoFile("src/main.ts");
   const carnivalSource = readRepoFile("src/render/carnival.ts");
   const readme = readRepoFile("README.md");
 
@@ -610,6 +612,41 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     ]) {
       expect(motionSection, `motion section missing: ${fragment}`).toContain(fragment);
     }
+  });
+
+  it("pins the camera tilt documented in scene composition (#112)", () => {
+    const section = sliceBetween(
+      design,
+      "## Scene composition and parallax",
+      "## Blob character",
+    ).replace(/\s+/g, " ");
+    for (const fragment of [
+      "`applyCameraTilt`",
+      "`cameraTiltDegrees`",
+      "`rotation.z`",
+      "Room 2",
+      "`3`",
+      "render-only",
+      "#102",
+    ]) {
+      expect(section, `scene composition section missing: ${fragment}`).toContain(
+        fragment,
+      );
+    }
+    expect(sceneSource).toContain("export function applyCameraTilt");
+    expect(sceneSource).toContain("camera.rotation.z = radians");
+    expect(ROOM_DEFS[1].cameraTiltDegrees).toBe(3);
+    ROOM_DEFS.forEach((room, i) => {
+      if (i !== 1) {
+        expect(room.cameraTiltDegrees).toBe(0);
+      }
+    });
+    expect(mainSource).toContain(
+      "applyCameraTilt(camera, room.cameraTiltDegrees)",
+    );
+    expect(mainSource).toContain(
+      "applyCameraTilt(camera, currentRoom().cameraTiltDegrees)",
+    );
   });
 
   it("states the blob feet rest behavior", () => {
