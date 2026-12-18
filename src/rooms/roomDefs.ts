@@ -17,6 +17,11 @@ export interface RoomDef extends WorldDef {
   botWaypoints: { x: number; y: number }[];
   /** Alias of `swapAtX` (same array): x positions of the role-swap triggers. */
   swapTriggers: number[];
+  /**
+   * Gentle camera roll in degrees (render-only, #102). Room 2's tilt
+   * hides its gap from the steerer (PRD §7.4); every other room is 0.
+   */
+  cameraTiltDegrees: number;
 }
 
 export type CampaignRoomDef = RoomDef;
@@ -67,6 +72,7 @@ function makeRoom(
   parSeconds: number,
   botWaypoints: RoomDef["botWaypoints"],
   def: WorldDef,
+  cameraTiltDegrees = 0,
 ): RoomDef {
   return {
     ...def,
@@ -75,6 +81,7 @@ function makeRoom(
     parSeconds,
     botWaypoints,
     swapTriggers: def.swapAtX,
+    cameraTiltDegrees,
   };
 }
 
@@ -126,6 +133,8 @@ const RAW_ROOM_DEFS: RoomDef[] = [
       spawn: { x: -6, y: 0.45 },
       door: doorAt(6.3, 0),
     },
+    // #102: the one tilted room — a gentle roll hides the gap.
+    3,
   ),
   makeRoom(
     2,

@@ -42,6 +42,9 @@ import { createBlob, updateBlobVisual } from "./render/blob";
 import { updateCarnivalBackground } from "./render/carnival";
 import { ROOM_DEFS, worldDefForRoom, type RoomDef } from "./rooms/roomDefs";
 import {
+  applyCameraTilt,
+  blobRenderFields,
+  cameraRenderFields,
   createDoorVisual,
   createLeaderCameraState,
   createScene,
@@ -50,6 +53,7 @@ import {
   snapLeaderCamera,
   syncRendererSize,
   updateLeaderCamera,
+  type CameraRenderFields,
 } from "./render/scene";
 import { createToysVisual, updateToysVisual, type ToysVisual } from "./render/toys";
 import { createSaveStore, type SaveV1 } from "./save/save";
@@ -145,7 +149,7 @@ declare global {
   interface Window {
     __tandemAudioEvents: string[];
     __tandem: {
-      getState: () => BodyState & {
+      getState: () => BodyState & CameraRenderFields & {
         simSteps: number;
         simStep: number;
         simStepCount: number;
@@ -258,10 +262,6 @@ declare global {
         p1Y: number;
         p2X: number;
         p2Y: number;
-        cameraX: number;
-        cameraY: number;
-        screenWidth: number;
-        viewWidth: number;
         versusViewWidth: number;
         speedMultiplier: number;
         p1SpeedMultiplier: number;
@@ -285,7 +285,7 @@ declare global {
         headScale: number;
         giantHeadScale: number;
       } & Omit<WorldSnapshot, "stars">;
-      getRenderState: () => {
+      getRenderState: () => CameraRenderFields & {
         blobScaleX: number;
         blobScaleY: number;
         scaleX: number;
@@ -296,14 +296,6 @@ declare global {
         canvasHeight: number;
         canvasClientWidth: number;
         canvasClientHeight: number;
-        cameraX: number;
-        cameraY: number;
-        cameraLeft: number;
-        cameraRight: number;
-        cameraTop: number;
-        cameraBottom: number;
-        screenWidth: number;
-        viewWidth: number;
         versusActive: boolean;
         inVersus: boolean;
         leader: VersusPlayer;
@@ -578,6 +570,8 @@ function loadRoomWorld(roomIndex: number): void {
   hopBotPartner.reset();
   doorGroup = createDoorVisual(world.def.door);
   scene.add(doorGroup);
+  // #102: correct synchronously after a room load, before the next frame.
+  applyCameraTilt(camera, room.cameraTiltDegrees);
 }
 
 /** Leaves versus: hides P2, restores the co-op camera/HUD. Match kept. */
@@ -919,20 +913,6 @@ attachKeyboard(window, keyboard, {
 
 window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
 
-function renderFields() {
-  return {
-    blobScaleX: blob.group.scale.x,
-    blobScaleY: blob.group.scale.y,
-    scaleX: blob.group.scale.x,
-    scaleY: blob.group.scale.y,
-    pupilOffsetX: blob.pupilOffsetX,
-    pupilOffsetY: blob.pupilOffsetY,
-    splatActive: blob.splatActive,
-    splatTimer: blob.splatTimer,
-    confettiActive: toys.confetti.activeCount(),
-  };
-}
-
 /** Debug/verification seam: place a body cleanly (no events, no deaths). */
 function teleportBodyFor(body: BodyState, x: number, y: number): void {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -1076,7 +1056,9 @@ window.__tandem = {
     ...snapshot,
     world: snapshot,
     p2World: worldSnapshot(p2World),
-    ...renderFields(),
+    ...blobRenderFields(blob, toys),
+    // Versus-aware cameraX/cameraY/screenWidth overrides below still win.
+    ...cameraRenderFields(camera),
     simSteps: state.stepCount,
     simStep: state.stepCount,
     simStepCount: state.stepCount,
@@ -1215,19 +1197,12 @@ window.__tandem = {
     };
   },
   getRenderState: () => ({
-    ...renderFields(),
+    ...blobRenderFields(blob, toys),
     canvasWidth: canvas.width,
     canvasHeight: canvas.height,
     canvasClientWidth: canvas.clientWidth,
     canvasClientHeight: canvas.clientHeight,
-    cameraX: camera.position.x,
-    cameraY: camera.position.y,
-    cameraLeft: camera.left,
-    cameraRight: camera.right,
-    cameraTop: camera.top,
-    cameraBottom: camera.bottom,
-    screenWidth: camera.right - camera.left,
-    viewWidth: camera.right - camera.left,
+    ...cameraRenderFields(camera),
     versusActive: inVersus,
     inVersus,
     leader: leaderPlayer(state.x, p2State.x),
@@ -1506,6 +1481,9 @@ function animate(now: number): void {
       : hudLabelText("hop", assignments),
   });
 
+  // #102: re-assert the room's roll every frame so no camera path
+  // (fit/resize/lookAt/leader) can silently level Room 2.
+  applyCameraTilt(camera, currentRoom().cameraTiltDegrees);
   renderer.render(scene, camera);
 }
 

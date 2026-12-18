@@ -94,6 +94,19 @@ describe("ROOM_DEFS data contract (issue #10)", () => {
     }
   });
 
+  it("tilts only Room 2, gently (#102)", () => {
+    for (const room of ROOM_DEFS) {
+      expect(Number.isFinite(room.cameraTiltDegrees), room.name).toBe(true);
+    }
+    expect(ROOM_DEFS[1].name).toBe("Trust fall");
+    expect(ROOM_DEFS[1].cameraTiltDegrees).toBe(3);
+    expect(ROOM_DEFS[1].cameraTiltDegrees).toBeLessThan(5);
+    expect(ROOM_DEFS[1].cameraTiltDegrees).toBeGreaterThan(0);
+    for (const [index, room] of ROOM_DEFS.entries()) {
+      if (index !== 1) expect(room.cameraTiltDegrees, room.name).toBe(0);
+    }
+  });
+
   it("keeps checkpoints to at most 1 per room, exactly 1 in The gauntlet", () => {
     for (const room of ROOM_DEFS) expect(room.checkpoints.length).toBeLessThanOrEqual(1);
     expect(ROOM_DEFS[8].checkpoints).toHaveLength(1);
@@ -206,6 +219,7 @@ describe("ROOM_DEFS data contract (issue #10)", () => {
       expect(def.door).toBe(room.door);
       expect("parSeconds" in def).toBe(false);
       expect("botWaypoints" in def).toBe(false);
+      expect("cameraTiltDegrees" in def).toBe(false);
 
       const world = createWorldState(def);
       const snapshot = worldSnapshot(world);
