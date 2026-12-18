@@ -26,12 +26,11 @@ export interface CampaignMap {
 
 /**
  * Lobby/map-only visibility for the "Campaign map" button (#38):
- * visible on the map screen, or in room mode before any run has
- * started (the lobby shares "room" mode); hidden in pause,
- * results, and in-run play.
+ * visible on the map screen or in the lobby (#98); hidden in
+ * pause, results, and in-run play.
  */
-export function isMapOpenVisible(mode: GameMode, inLobby: boolean): boolean {
-  return mode === "map" || (mode === "room" && inLobby);
+export function isMapOpenVisible(mode: GameMode): boolean {
+  return mode === "lobby" || mode === "map";
 }
 
 function clampStars(value: unknown): number {

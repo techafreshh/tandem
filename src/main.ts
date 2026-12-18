@@ -63,6 +63,7 @@ import {
 import { hudLabelText, mountLobby } from "./ui/lobby";
 import { isMapOpenVisible, isRoomUnlocked, mountMap } from "./ui/map";
 import {
+  modeAfterClaim,
   modeAfterPauseToggle,
   modeIgnoresStartKey,
   mountPause,
@@ -179,6 +180,7 @@ declare global {
         composition: PartyComposition;
         partyComposition: PartyComposition;
         gameMode: GameMode;
+        inLobby: boolean;
         paused: boolean;
         mapOpen: boolean;
         currentRoomIndex: number;
@@ -404,10 +406,7 @@ const assignments = createRoleAssignments();
 let baselineAssignments = cloneRoleAssignments(assignments);
 const lobby = mountLobby(assignments);
 
-let mode: GameMode = "room";
-// The lobby shares "room" mode; run-start funnels clear this and
-// only a reload restores it (no return-to-lobby path exists) (#38).
-let inLobby = true;
+let mode: GameMode = "lobby";
 let runTimeSeconds = 0;
 let starsCollected = 0;
 let currentRoomIndex = 0;
@@ -486,7 +485,7 @@ const campaignMap = mountMap({
 
 /** Keeps the "Campaign map" button lobby/map-only (#38). */
 function syncMapOpenVisibility(): void {
-  campaignMap.setOpenButtonVisible(isMapOpenVisible(mode, inLobby));
+  campaignMap.setOpenButtonVisible(isMapOpenVisible(mode));
 }
 
 syncMapOpenVisibility();
@@ -524,6 +523,7 @@ function handleMutatorToggle(id: MutatorId): void {
 }
 
 function closePause(): void {
+  if (mode !== "paused") return;
   mode = "room";
   accumulator = 0;
   clearKeyboardState(keyboard);
@@ -636,7 +636,6 @@ function resetVersusRound(snapCamera: boolean): void {
       window.innerHeight,
     );
   }
-  inLobby = false;
   syncMapOpenVisibility();
 }
 
@@ -826,6 +825,7 @@ function resetRun(): void {
   pause.setOpen(false);
   campaignMap.hide();
   results.hide();
+  lobby.dismissPressToPlay();
   mode = "room";
   hud.update({
     deaths: state.deaths,
@@ -835,20 +835,18 @@ function resetRun(): void {
     steerLabel: hudLabelText("steer", assignments),
     hopLabel: hudLabelText("hop", assignments),
   });
-  inLobby = false;
   syncMapOpenVisibility();
 }
 
 /**
- * Enter = PRESS TO PLAY (issue #13): dismiss the lobby prompt and start
- * a fresh run. `resetRun` restores the claim baseline, so lobby claims
+ * Enter = PRESS TO PLAY (issue #13): start a fresh run (the funnels
+ * dismiss the prompt). `resetRun` restores the claim baseline, so lobby claims
  * (solo-both, 2P, solo+bot) survive the start; paused/map/results modes
  * ignore Enter so focused buttons there keep their native activation
  * (results would otherwise hide/blur the panel before the click, #54).
  */
 function startFromLobby(): void {
   if (modeIgnoresStartKey(mode)) return;
-  lobby.dismissPressToPlay();
   if (inVersus && versusMatch.winner) {
     startVersus();
     return;
@@ -902,16 +900,14 @@ attachKeyboard(window, keyboard, {
     audio.toggleMute();
   },
   onFirstKey: () => {
-    lobby.dismissPressToPlay();
     audio.unlock();
   },
   onClaim: (role) => {
     // Versus bodies are complete: the physical keys are movement now,
     // so lobby claims stay suppressed while a match is active (#15).
     if (inVersus) return;
-    // Keydowns fire onClaim even when the role is already owned (a no-op
-    // claim); only a genuine claim may refresh the restart baseline, or
-    // ordinary post-swap play would bake the swapped owners into it.
+    // Keydowns fire onClaim even for no-op claims; only a genuine claim may
+    // refresh the restart baseline, or post-swap play would bake swapped owners in.
     baselineAssignments = claimRoleWithBaseline(
       assignments,
       role,
@@ -919,6 +915,9 @@ attachKeyboard(window, keyboard, {
     );
     rebuildRoleSources();
     lobby.update(assignments);
+    const wasLobby = mode === "lobby";
+    mode = modeAfterClaim(mode);
+    if (wasLobby) { lobby.dismissPressToPlay(); syncMapOpenVisibility(); }
   },
 });
 
@@ -1110,6 +1109,7 @@ window.__tandem = {
     composition,
     partyComposition: composition,
     gameMode: mode,
+    inLobby: mode === "lobby",
     paused: mode === "paused",
     mapOpen: mode === "map",
     currentRoomIndex,
