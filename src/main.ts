@@ -61,7 +61,7 @@ import {
   versusScoreText,
 } from "./ui/hud";
 import { hudLabelText, mountLobby } from "./ui/lobby";
-import { isMapOpenVisible, isRoomUnlocked, mountMap } from "./ui/map";
+import { isRoomUnlocked, mountMap } from "./ui/map";
 import {
   modeAfterClaim,
   modeAfterPauseToggle,
@@ -69,6 +69,7 @@ import {
   mountPause,
   type GameMode,
 } from "./ui/pause";
+import { mountScreens, screenVisibilityForMode } from "./ui/screens";
 import {
   createMutatorSettings,
   gravityMultiplierFor,
@@ -483,12 +484,9 @@ const campaignMap = mountMap({
   onOpenMap: () => openMap(),
 });
 
-/** Keeps the "Campaign map" button lobby/map-only (#38). */
-function syncMapOpenVisibility(): void {
-  campaignMap.setOpenButtonVisible(isMapOpenVisible(mode));
-}
+const syncScreens = mountScreens({ map: campaignMap });
 
-syncMapOpenVisibility();
+syncScreens(mode, { soloBoth: assignments.soloBoth });
 
 /** Pushes the save unlock flag + session toggles into the pause UI. */
 function syncPauseMutators(): void {
@@ -528,7 +526,7 @@ function closePause(): void {
   accumulator = 0;
   clearKeyboardState(keyboard);
   pause.setOpen(false);
-  syncMapOpenVisibility();
+  syncScreens(mode, { soloBoth: assignments.soloBoth });
 }
 
 function handlePauseToggle(): void {
@@ -542,7 +540,7 @@ function handlePauseToggle(): void {
     // mutators immediately, without a reload.
     syncPauseMutators();
     pause.setOpen(true);
-    syncMapOpenVisibility();
+    syncScreens(mode, { soloBoth: assignments.soloBoth });
   } else {
     closePause();
   }
@@ -557,7 +555,7 @@ function openMap(): void {
   hud.hideSwapBanner();
   results.hide();
   campaignMap.show(saveStore.get());
-  syncMapOpenVisibility();
+  syncScreens(mode, { soloBoth: assignments.soloBoth });
 }
 
 function currentRoom(): RoomDef {
@@ -636,7 +634,7 @@ function resetVersusRound(snapCamera: boolean): void {
       window.innerHeight,
     );
   }
-  syncMapOpenVisibility();
+  syncScreens(mode, { soloBoth: assignments.soloBoth });
 }
 
 /** Starts a fresh best-of-5 versus match on the loaded campaign room. */
@@ -645,7 +643,6 @@ function startVersus(): void {
   campaignMap.hide();
   results.hide();
   mode = "room";
-  lobby.dismissPressToPlay();
   versusMatch = createVersusMatch();
   inVersus = true;
   hud.hideVersusBanner();
@@ -825,7 +822,6 @@ function resetRun(): void {
   pause.setOpen(false);
   campaignMap.hide();
   results.hide();
-  lobby.dismissPressToPlay();
   mode = "room";
   hud.update({
     deaths: state.deaths,
@@ -835,7 +831,7 @@ function resetRun(): void {
     steerLabel: hudLabelText("steer", assignments),
     hopLabel: hudLabelText("hop", assignments),
   });
-  syncMapOpenVisibility();
+  syncScreens(mode, { soloBoth: assignments.soloBoth });
 }
 
 /**
@@ -883,6 +879,7 @@ function rebuildRoleSources(): void {
 
 const versusToggleButton = document.getElementById("versus-toggle");
 versusToggleButton?.addEventListener("click", () => {
+  if (versusToggleButton?.hasAttribute("hidden")) return;
   audio.unlock();
   toggleVersus();
   // A focused button would swallow a later Space jump press (P2's hop).
@@ -892,7 +889,7 @@ versusToggleButton?.addEventListener("click", () => {
 attachKeyboard(window, keyboard, {
   onStart: startFromLobby,
   onVersusToggle: () => {
-    if (mode !== "paused") toggleVersus();
+    if (screenVisibilityForMode(mode).versusToggle) toggleVersus();
   },
   onPauseToggle: handlePauseToggle,
   onMuteToggle: () => {
@@ -917,7 +914,7 @@ attachKeyboard(window, keyboard, {
     lobby.update(assignments);
     const wasLobby = mode === "lobby";
     mode = modeAfterClaim(mode);
-    if (wasLobby) { lobby.dismissPressToPlay(); syncMapOpenVisibility(); }
+    if (wasLobby) { syncScreens(mode, { soloBoth: assignments.soloBoth }); }
   },
 });
 
@@ -1485,10 +1482,10 @@ function animate(now: number): void {
       stars: starsCollected,
       roomNumber: currentRoomIndex + 1,
     });
-    syncMapOpenVisibility();
+    syncScreens(mode, { soloBoth: assignments.soloBoth });
   }
 
-  if (inVersus) {
+  if (inVersus && mode === "room") {
     hud.setVersusScore(
       versusScoreText(
         versusMatch.scores.p1,
