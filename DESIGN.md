@@ -167,13 +167,25 @@ From `createToysVisual` in `src/render/toys.ts` and `createDoorVisual` in
 
 ## Scene composition and parallax
 
-From `createScene`/`fitCamera` in `src/render/scene.ts` and
-`createCarnivalBackground`/`updateCarnivalBackground` in
-`src/render/carnival.ts`:
+From `createScene`/`fitCamera`/`applyCameraTilt` in
+`src/render/scene.ts` and `createCarnivalBackground`/
+`updateCarnivalBackground` in `src/render/carnival.ts`:
 
 - **Camera:** orthographic, framing `16` tiles across co-op
   (`TUNING.VIEW_WIDTH`) and `8` tiles in versus (`TUNING.VERSUS_VIEW_WIDTH`);
   height follows the viewport aspect around `TUNING.VIEW_CENTER_Y`.
+- **Camera tilt (render-only, #102):** `applyCameraTilt(camera,
+  tiltDegrees)` in `src/render/scene.ts` rolls the orthographic camera
+  about its Z axis (`camera.rotation.z = degToRad(tiltDegrees)`,
+  returned in radians). The angle is room data —
+  `cameraTiltDegrees` on `RoomDef` in `src/rooms/roomDefs.ts`: `3` degrees
+  for Room 2 "Trust fall" (the one tilted room; the gentle roll hides
+  its gap from the steerer) and `0` for every other room. Framing math
+  (`fitCamera`, `updateLeaderCamera`, `snapLeaderCamera`) never touches
+  `rotation.z`; `src/main.ts` applies the current room's tilt
+  synchronously in `loadRoomWorld` and re-asserts it every frame before
+  `renderer.render`, so resize/leader/`lookAt` paths cannot silently
+  level Room 2. Tilt changes nothing in physics or layout.
 - **Background:** scene background is cream `#FFF3D6`
   (`0xfff3d6` in `scene.ts`), matching the page background.
 - **Parallax layers** drift against blob travel at `0.08` (far), `0.22`
@@ -299,6 +311,7 @@ must update this section in the same change as the code.
 | `#FFF8E7`, `#0288D1`, `#D81B60`, type scale, radii, layout, z-index, `swap-pop` | `<style>` in `index.html` |
 | Blob build, colors, squash/stretch envelopes, pupil limits | `src/render/blob.ts` (`createBlob`, `updateBlobVisual`) |
 | Door colors `0x29b6f6` / `0x81d4fa` / `0xffc107`, scene background `0xfff3d6`, view widths | `src/render/scene.ts` (`createDoorVisual`, `createScene`) |
+| Camera tilt (`cameraTiltDegrees`; Room 2 `3`, others `0`) | `src/render/scene.ts` (`applyCameraTilt`), `src/rooms/roomDefs.ts` (`RoomDef.cameraTiltDegrees`), applied per frame in `src/main.ts` |
 | Toy colors and motion cues, neutrals `0xdfe6ee` / `0x90a4ae` / `0xb0bec5` | `src/render/toys.ts` (`createToysVisual`, `updateToysVisual`) |
 | Versus player-2 blob `0x29b6f6` | `src/main.ts` (`createBlob` call) |
 | Screen visibility matrix | `src/ui/screens.ts` (`screenVisibilityForMode`) |
