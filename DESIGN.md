@@ -60,7 +60,7 @@ deliberately not part of `CARNIVAL_COLORS`:
 
 | Hex | Use |
 | --- | --- |
-| `#FFF8E7` | Panel/cabinet/menu background ("panel cream") and the text color on pressed pink buttons |
+| `#FFF8E7` | Panel/cabinet/menu background ("panel cream") and the text color on pressed pink `.panel` buttons |
 | `#0288D1` | STEER HUD text (sky darkened for small text on cream) |
 | `#D81B60` | HOP HUD text (pink darkened for small text on cream) |
 
@@ -82,9 +82,12 @@ not core `CARNIVAL_COLORS` tokens:
 - **HOP = pink.** Cabinet border `#FF2E88`, HUD text `#D81B60`. The
   co-op blob's default body is the same pink (`#FF2E88`,
   `src/render/blob.ts`).
-- **Pressed toggle = pink on cream.** A pressed button (versus toggle,
-  locked mutators, mute) inverts to a `#FF2E88` background with `#FFF8E7`
-  text (`[aria-pressed="true"]` in `index.html`).
+- **Pressed toggle = pink on cream (`.panel` buttons only).** A
+  `.panel button[aria-pressed="true"]` inverts to a `#FF2E88` background
+  with `#FFF8E7` text — in practice the pause mutators. The versus toggle
+  (`#versus-toggle`) and mute button (`#audio-mute`) expose `aria-pressed`
+  but have no pressed-visual rule in `index.html`, so they render
+  identically pressed or unpressed.
 - **Focus = sky outline.** Every interactive element shows
   `:focus-visible` as a `3px` solid `#29B6F6` outline with `2px` offset.
 - **Labels always travel with color.** Cabinets ("BOT — STEER" / "A / D or

@@ -135,6 +135,15 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     ).toBe(true);
   });
 
+  it("scopes the pressed-toggle inversion to .panel buttons", () => {
+    // Only one pressed-visual rule ships, and it is scoped to .panel.
+    expect(indexHtml.match(/\[aria-pressed="true"\]/g)).toHaveLength(1);
+    expect(indexHtml).toContain('.panel button[aria-pressed="true"]');
+    const normalized = design.replace(/\s+/g, " ");
+    expect(normalized).toContain('.panel button[aria-pressed="true"]');
+    expect(normalized).toContain("no pressed-visual rule");
+  });
+
   it("is linked from README.md", () => {
     expect(readme).toContain("DESIGN.md");
   });
