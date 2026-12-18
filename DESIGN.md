@@ -250,12 +250,10 @@ From the `<style>` block and body of `index.html`, and
   versus toggle) `5`, campaign map `6`, versus HUD `7`, banners `8`,
   verify output `9`.
 - **States:** disabled buttons at `0.45` opacity. Locked campaign-map
-  tiles render at that same effective `0.45` opacity / `default` cursor —
-  not the `0.55` / `not-allowed` of `.map-tile.is-locked` — because locked
-  tiles are disabled buttons inside `.panel`, and
-  `.panel button:disabled` (specificity 0-2-1) outranks
-  `.map-tile.is-locked` (0-2-0); the `.is-locked` rule is shadowed for
-  locked tiles.
+  tiles render at that same effective `0.45` opacity / `default` cursor
+  via `.panel button:disabled`, because locked tiles are disabled
+  buttons inside `.panel`; there is no separate locked-tile
+  opacity/cursor rule.
 
 ## Motion
 
@@ -290,8 +288,7 @@ What ships today (documented, not aspirational):
   every button, the volume slider, and the toggles.
 - Disabled buttons dim to `0.45` opacity with the `default` cursor.
   Locked map tiles are disabled buttons inside `.panel`, so they share
-  that effective rendering (`.panel button:disabled` outranks the
-  shadowed `.map-tile.is-locked` `0.55` / `not-allowed` rule) — state is
+  that effective rendering via `.panel button:disabled` — state is
   never color-only (locked tiles also carry the 🔒 LOCKED label and a
   "locked" aria-label).
 - Hiding a screen blurs any focused element inside it

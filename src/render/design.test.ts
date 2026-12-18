@@ -198,15 +198,14 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     expect(normalized).not.toContain("no pressed-visual rule");
   });
 
-  it("states the locked-tile cascade outcome, not the shadowed rule", () => {
-    // Both CSS rules ship; the disabled rule (0-2-1) outranks .is-locked
-    // (0-2-0), and locked tiles are disabled buttons inside .panel.
+  it("renders locked tiles through the disabled-button rule, with no shadowed locked-tile rule (#115)", () => {
+    // Locked tiles are disabled buttons inside .panel, so
+    // .panel button:disabled is their sole opacity/cursor source.
     expect(indexHtml).toMatch(
       /\.panel button:disabled\s*\{[^}]*opacity:\s*0\.45[^}]*cursor:\s*default/,
     );
-    expect(indexHtml).toMatch(
-      /\.map-tile\.is-locked\s*\{[^}]*opacity:\s*0\.55[^}]*cursor:\s*not-allowed/,
-    );
+    expect(indexHtml).not.toMatch(/\.map-tile\.is-locked\s*\{/);
+    expect(indexHtml).not.toContain("not-allowed");
     expect(indexHtml).toContain('id="campaign-map" class="overlay panel"');
     expect(mapSource).toContain('"map-tile is-locked"');
     expect(mapSource).toContain("button.disabled = true");
@@ -215,12 +214,10 @@ describe("DESIGN.md visual source of truth (#103)", () => {
       "Locked campaign-map tiles render at that same effective `0.45` opacity",
     );
     expect(normalized).toContain(
-      "`.panel button:disabled` (specificity 0-2-1) outranks `.map-tile.is-locked` (0-2-0)",
+      "there is no separate locked-tile opacity/cursor rule",
     );
-    expect(normalized).not.toContain(
-      "locked map tiles at `0.55` opacity with `not-allowed` cursor",
-    );
-    expect(normalized).not.toContain("switch the cursor to `not-allowed`");
+    expect(normalized).not.toContain(".map-tile.is-locked");
+    expect(normalized).not.toContain("shadowed");
   });
 
   it("splits the HUD/panel/button type scale accurately", () => {
