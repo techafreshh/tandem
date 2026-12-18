@@ -44,6 +44,9 @@ export const TUNING = {
   VERSUS_WIN_SCORE: 3,
   VERSUS_BANNER_TIME: 2.0,
   VERSUS_CAMERA_SMOOTHING: 6,
+  // Campaign head start in versus (#101, PRD §7.6): the richer player
+  // begins a round exactly this many tiles ahead — flat, not per star.
+  VERSUS_HEAD_START_TILES: 1,
   // Party mutators (#16, post-campaign flavour only): low gravity at
   // 0.5x both gravities roughly doubles jump apex and time-to-apex
   // (acceptance needs only +20%), slippery floor eases grounded vx
