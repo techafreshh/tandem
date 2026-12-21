@@ -13,7 +13,7 @@ import type { WorldDef } from "./hazards";
  */
 // Measured bot clear times (src/verify/scripted.test.ts band 30-60s):
 // 42.8, 41.6, 43.8, 40.9, 45.5, 47.2, 47.2, 45.5, 44.8, 48.9 — par is
-// the next 5s step above each measured clear (clamped to the band).
+// clamp(ceil((clear + 2) / 5) * 5, 30, 60) for each measured clear.
 const PAR_SECONDS = [45, 45, 50, 45, 50, 50, 50, 50, 50, 55];
 
 function midCheckpoint(b: CourseBuilder): void {

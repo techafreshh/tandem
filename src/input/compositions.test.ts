@@ -6,6 +6,7 @@ import {
   type BodyState,
 } from "../physics/body";
 import { createWorldState } from "../physics/world";
+import { TUNING } from "../config/tuning";
 import { ROOM_DEFS, worldDefForRoom } from "../rooms/roomDefs";
 import { stepCoopWorld } from "../sim/coopStep";
 import {
@@ -33,10 +34,10 @@ import {
  */
 
 const room1 = ROOM_DEFS[0];
-/** Grounded body-centre x where the scripted human HOP presses Space. */
-const HOP_APPROACH_X = -1.0;
+/** Tiles ahead of the body the scripted human HOP probes for support. */
+const HOP_LOOKAHEAD_TILES = 1.0;
 const HOP_HOLD_STEPS = 20;
-const MAX_STEPS = 3600;
+const MAX_STEPS = 7200;
 
 interface CompositionRun {
   body: BodyState;
@@ -99,14 +100,24 @@ function runComposition(
   for (let step = 0; step < MAX_STEPS && !body.clear; step++) {
     steps = step + 1;
 
-    // Scripted human HOP: press Space at the gap approach, hold briefly,
-    // release, and retry on every later grounded sample past the threshold.
+    // Scripted human HOP: press Space when grounded with no support
+    // just ahead of the feet (ledge-aware, any gap on the course),
+    // hold briefly, then release until the next unsupported sample.
     if (humanHop) {
       if (spaceDown && step - spacePressStep >= HOP_HOLD_STEPS) {
         keyUpState(keyboard, { code: "Space" });
         spaceDown = false;
       }
-      if (!spaceDown && body.grounded && body.x >= HOP_APPROACH_X) {
+      const probeX = body.x + HOP_LOOKAHEAD_TILES;
+      const probeY = body.y - TUNING.BODY_HALF_H - 0.05;
+      const supportedAhead = world.def.platforms.some(
+        (platform) =>
+          probeX >= platform.rect.minX &&
+          probeX <= platform.rect.maxX &&
+          probeY >= platform.rect.minY &&
+          probeY <= platform.rect.maxY,
+      );
+      if (!spaceDown && body.grounded && !supportedAhead) {
         keyDownState(keyboard, { code: "Space" });
         spaceDown = true;
         spacePressStep = step;

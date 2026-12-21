@@ -197,10 +197,10 @@ export function createCarnivalBackground(): CarnivalBackground {
     [5.6, 4.4],
     [7.0, 2.9],
   ];
-  let balloonIndex = 0;
   for (const offset of [0, PATTERN_WIDTH]) {
-    for (const [balloonX, balloonY] of balloonSpecs) {
-      const index = balloonIndex++;
+    // Index resets per copy so twins are identical (color, speed,
+    // phase) and the one-period wrap jump is invisible.
+    for (const [index, [balloonX, balloonY]] of balloonSpecs.entries()) {
       const bx = balloonX + offset;
       const balloonGroup = new THREE.Group();
       balloonGroup.name = "balloon";
@@ -283,12 +283,13 @@ export function updateCarnivalBackground(
   cameraX: number,
   elapsed: number,
 ): void {
-  // Camera-relative wrap: drift at the parallax rate, then wrap by one
-  // pattern width so the duplicated copy always covers the view.
+  // Camera-anchored wrap: the layer lags the camera by its parallax
+  // travel wrapped into one pattern period, so a duplicated copy
+  // always covers the view (relative drift = the parallax factor).
   const wrap = (factor: number): number => {
     const traveled = factor * cameraX;
     const mod = ((traveled % PATTERN_WIDTH) + PATTERN_WIDTH) % PATTERN_WIDTH;
-    return (1 - factor) * cameraX - mod;
+    return cameraX - mod;
   };
   bg.farLayer.position.x = wrap(PARALLAX_FAR);
   bg.midLayer.position.x = wrap(PARALLAX_MID);
