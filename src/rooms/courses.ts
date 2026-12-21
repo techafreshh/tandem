@@ -7,7 +7,9 @@ import type { WorldDef } from "./hazards";
  * its original opening stretch (including its role-swap triggers),
  * repeats its proven motifs eastward on a long course, plants a
  * mid-room checkpoint on flat ground, and finishes at a door at the
- * far east. Bot clear times land in the 30-60s band (measured by
+ * far east. Its 3 stars sit one in the opening, one mid-course, and
+ * one late (issue #128), so every stretch carries a star incentive.
+ * Bot clear times land in the 30-60s band (measured by
  * `src/verify/scripted.test.ts`); `parSeconds` is set from those
  * measurements in `PAR_SECONDS`.
  */
@@ -69,7 +71,7 @@ function room1(): RoomDef {
   b.springAt(3);
   b.moverAt({ minX: 3.55, maxX: 5.35, minY: 2.0, maxY: 2.35 }, "x", 0.9, 1.5);
   b.cannonAt(5.95, 0, Math.PI * 0.72, 2.4, 1.2);
-  b.starAt(1.5, 1.4).starAt(4, 1).starAt(4.45, 3.4);
+  b.starAt(4, 1);
   b.waypoint(0.2, 0.45).waypoint(1.5, 1.8).waypoint(2.8, 0.45);
   b.at(13, 0);
   // Gap-jump repeats only: the composition-script probe drives Room 1
@@ -78,6 +80,8 @@ function room1(): RoomDef {
   for (let i = 0; i < 30; i++) {
     if (i === 15) midCheckpoint(b);
     b.gapJump(gaps[i % gaps.length]);
+    if (i === 15) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 29) b.starAt(b.cursorX - 2.5, 1);
   }
   b.finishDoor(0);
   return finish(b, 0, "Meet your hands", []);
@@ -90,13 +94,15 @@ function room2(): RoomDef {
   b.ledgeAt(0.5, 3, 1.2);
   b.groundAt(4, 8, 0);
   b.dipAt(-4, 6);
-  b.starAt(-4.6, 1).starAt(3.5, 1.3).starAt(-1.75, 3);
+  b.starAt(-4.6, 1);
   b.waypoint(-3.5, 0.45).waypoint(-1.75, 2.45).waypoint(1.75, 1.65).waypoint(5, 0.45);
   b.at(8, 0);
   for (let i = 0; i < 12; i++) {
     if (i === 6) midCheckpoint(b);
     b.gapJump(2.5);
     b.springLedge(2.8);
+    if (i === 6) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 11) b.starAt(b.cursorX - 2.5, 1);
   }
   b.finishDoor(0);
   return finish(b, 1, "Trust fall", [], 3);
@@ -111,7 +117,7 @@ function room3(): RoomDef {
   b.springAt(-3.2);
   b.ledgeAt(4, 7, 2.8);
   b.springAt(3);
-  b.starAt(1, 1.4).starAt(-3.3, 3.6).starAt(4.6, 3.8);
+  b.starAt(1, 1.4);
   b.waypoint(2.9, 0.45).waypoint(5.5, 3.25);
   b.groundAt(6.4, 11, 0);
   b.waypoint(7.6, 0.45);
@@ -120,6 +126,8 @@ function room3(): RoomDef {
     if (i === 6) midCheckpoint(b);
     b.springLedge(2.8);
     b.gapJump(2.5);
+    if (i === 6) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 11) b.starAt(b.cursorX - 2.5, 1);
   }
   b.springLedgeDoor(2.8);
   return finish(b, 2, "Springs", []);
@@ -131,13 +139,15 @@ function room4(): RoomDef {
   b.groundAt(3, 8, 0);
   b.ledgeAt(4.2, 6.2, 1.8);
   b.dipAt(-2, 5.5);
-  b.starAt(-4.5, 1).starAt(0.75, 1.7).starAt(5.2, 2.8);
+  b.starAt(-4.5, 1);
   b.waypoint(-1.8, 0.45).waypoint(0.75, 2.2).waypoint(3.4, 0.45).waypoint(6.5, 0.45);
   b.at(8, 0);
   for (let i = 0; i < 13; i++) {
     if (i === 6) midCheckpoint(b);
     b.longGap();
     b.gapJump(2.8);
+    if (i === 6) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 12) b.starAt(b.cursorX - 2.5, 1);
   }
   b.finishDoor(0);
   return finish(b, 3, "The long jump", []);
@@ -152,13 +162,15 @@ function room5(): RoomDef {
   b.groundAt(4.2, 8, 0);
   b.ledgeAt(4.6, 6, 2.2);
   b.dipAt(-4.5, 6.7);
-  b.starAt(-4.6, 1).starAt(-0.1, 1.2).starAt(5.3, 3.2);
+  b.starAt(-4.6, 1);
   b.waypoint(-2.75, 0.45).waypoint(-0.1, 0.45).waypoint(2.7, 0.45).waypoint(6.5, 0.45);
   b.at(8, 0);
   for (let i = 0; i < 13; i++) {
     if (i === 6) midCheckpoint(b);
     b.crumbleRun(3);
     b.gapJump(2.5);
+    if (i === 6) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 12) b.starAt(b.cursorX - 2.5, 1);
   }
   b.finishDoor(0);
   return finish(b, 4, "Crumbles", []);
@@ -171,7 +183,7 @@ function room6(): RoomDef {
   b.spikeAt(-2.6, 0.7).spikeAt(0.4, 0.8).spikeAt(2.8, 0.6);
   b.cannonAt(-4.2, 0, 2.4, 2.2, 0.8);
   b.cannonAt(2, 0, 0.9, 2.6, 1.6);
-  b.starAt(-5, 1).starAt(0.8, 1.4).starAt(5.3, 3);
+  b.starAt(-5, 1);
   b.waypoint(-2.25, 1.2).waypoint(0.8, 1.2).waypoint(3.1, 1.2).waypoint(7.2, 1.3);
   b.at(8, 0);
   for (let i = 0; i < 11; i++) {
@@ -182,6 +194,8 @@ function room6(): RoomDef {
     b.flat(2);
     b.cannonAt(b.cursorX - 1, 0, 1.1, 2.6, 0.5);
     b.gapJump(2.5);
+    if (i === 6) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 10) b.starAt(b.cursorX - 2.5, 1);
   }
   b.finishDoor(0);
   return finish(b, 5, "Cannon alley", []);
@@ -194,7 +208,7 @@ function room7(): RoomDef {
   b.dipAt(-1.5, 4);
   b.ledgeAt(3.8, 6.4, 2.4);
   b.springAt(2.9);
-  b.starAt(-4.5, 1).starAt(0.25, 1.4).starAt(4.4, 3.4);
+  b.starAt(-4.5, 1);
   b.waypoint(0.25, 1.6).waypoint(2.9, 0.45).waypoint(5, 2.85);
   b.groundAt(5.8, 11, 0);
   b.waypoint(7.2, 0.45);
@@ -203,6 +217,8 @@ function room7(): RoomDef {
     if (i === 6) midCheckpoint(b);
     b.gapJump(2.5);
     b.springLedge(2.8);
+    if (i === 6) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 12) b.starAt(b.cursorX - 2.5, 1);
   }
   b.springLedgeDoor(2.4);
   return finish(b, 6, "SWAP!", [0]);
@@ -216,7 +232,7 @@ function room8(): RoomDef {
   b.moverAt({ minX: 2.2, maxX: 4, minY: 1.95, maxY: 2.3 }, "x", 1, 1.4);
   b.ledgeAt(5.2, 8, 2.8);
   b.groundAt(-3.2, 11, 0);
-  b.starAt(-4.6, 1).starAt(-2, 3.9).starAt(5.9, 3.8);
+  b.starAt(-4.6, 1);
   b.waypoint(-3.5, 0.45).waypoint(-2.4, 2).waypoint(0.5, 2.75);
   b.waypoint(3.1, 2.75).waypoint(6.9, 3.25).waypoint(8.2, 0.45);
   b.at(11, 0);
@@ -224,6 +240,8 @@ function room8(): RoomDef {
     if (i === 5) midCheckpoint(b);
     b.moverRide();
     b.gapJump(2.5);
+    if (i === 5) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 9) b.starAt(b.cursorX - 2.5, 1);
   }
   b.springLedgeDoor(2.8);
   return finish(b, 7, "Escalator", []);
@@ -243,7 +261,7 @@ function room9(): RoomDef {
   b.groundAt(3.2, 12, 0);
   b.checkpointAt(1.6);
   b.cannonAt(-7.1, 0, 2.2, 2.4, 1);
-  b.starAt(-4.7, 1).starAt(-2.75, 1.3).starAt(5, 3.4);
+  b.starAt(-4.7, 1);
   b.waypoint(-2.75, 0.45).waypoint(1.6, 0.45);
   b.waypoint(2.9, 0.45).waypoint(4.8, 2.85).waypoint(8.4, 0.45);
   b.at(12, 0);
@@ -253,6 +271,8 @@ function room9(): RoomDef {
     if (i === 3) midCheckpoint(b);
     b.crumbleRun(3);
     spikeCycle(b);
+    if (i === 2) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 5) b.starAt(b.cursorX - 2.5, 1);
   }
   b.springLedgeDoor(2.4);
   return finish(b, 8, "The gauntlet", [0.8]);
@@ -274,7 +294,7 @@ function room10(): RoomDef {
   b.checkpointAt(1.6);
   b.cannonAt(-6.9, 0, 2.6, 2.4, 0.6);
   b.cannonAt(1.5, 0, 1.2, 2.8, 1.8);
-  b.starAt(-3.8, 1.2).starAt(-1.75, 1.3).starAt(6.3, 3.8);
+  b.starAt(-3.8, 1.2);
   b.waypoint(-3.8, 0.45).waypoint(-1.75, 0.45).waypoint(-0.6, 0.45);
   b.waypoint(2.6, 0.45).waypoint(4.4, 3).waypoint(7.1, 3.25);
   b.waypoint(8.6, 0.45);
@@ -287,6 +307,8 @@ function room10(): RoomDef {
     b.flat(3);
     b.cannonAt(b.cursorX - 1, 0, 1.1, 2.6, 0.5);
     b.gapJump(2.8);
+    if (i === 2) b.starAt(b.cursorX - 2.5, 1);
+    if (i === 5) b.starAt(b.cursorX - 2.5, 1);
   }
   b.springLedgeDoor(2.8);
   return finish(b, 9, "Finale", [-2.2, 2.4]);

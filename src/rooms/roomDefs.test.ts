@@ -209,6 +209,36 @@ describe("ROOM_DEFS data contract (issue #10)", () => {
     expect(ROOM_DEFS[9].swapAtX).toHaveLength(2);
   });
 
+  it("spreads each room's 3 stars along the course (#128)", () => {
+    for (const room of ROOM_DEFS) {
+      const sorted = [...room.stars].sort((a, b) => a.x - b.x);
+      expect(sorted).toHaveLength(3);
+      const [first, middle, last] = sorted;
+      expect(middle.x, `${room.name} star order`).toBeGreaterThan(first.x);
+      expect(last.x, `${room.name} star order`).toBeGreaterThan(middle.x);
+      expect(first.x, `${room.name} opening star`).toBeLessThan(20);
+      const bounds = room.bounds!;
+      const middleFraction = (middle.x - bounds.minX) / (room.door.minX - bounds.minX);
+      expect(middleFraction, `${room.name} mid star fraction`).toBeGreaterThanOrEqual(0.25);
+      expect(middleFraction, `${room.name} mid star fraction`).toBeLessThanOrEqual(0.75);
+      expect(last.x, `${room.name} late star`).toBeGreaterThan(room.door.minX - 20);
+      expect(middle.x - first.x, `${room.name} opening-to-mid gap`).toBeGreaterThan(40);
+      expect(last.x - middle.x, `${room.name} mid-to-late gap`).toBeGreaterThan(40);
+      for (const star of sorted) {
+        if (star.x <= 20) continue;
+        expect(star.y, star.id).toBe(1);
+        const ground = room.platforms.find(
+          (platform) =>
+            platform.kind === "static" &&
+            platform.rect.maxY === 0 &&
+            star.x >= platform.rect.minX &&
+            star.x <= platform.rect.maxX,
+        );
+        expect(ground, `${star.id} grounded`).toBeDefined();
+      }
+    }
+  });
+
   it("never places a star centre inside a platform or spike rect", () => {
     for (const room of ROOM_DEFS) {
       for (const star of room.stars) {
