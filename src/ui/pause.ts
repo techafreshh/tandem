@@ -29,6 +29,11 @@ export function modeAfterClaim(mode: GameMode): GameMode {
   return mode === "lobby" ? "room" : mode;
 }
 
+/** EXIT VERSUS returns to the lobby (#125, §7.7); paused/results/map keep their own exits (toggle hidden there). */
+export function modeAfterVersusExit(mode: GameMode): GameMode {
+  return mode === "room" || mode === "lobby" ? "lobby" : mode;
+}
+
 /**
  * Modes that own Enter natively: a focused button keeps browser
  * activation instead of the start handler running (cf. Space, #28).

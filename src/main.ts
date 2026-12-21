@@ -67,7 +67,7 @@ import {
 import { hudLabelText, mountLobby } from "./ui/lobby";
 import { isRoomUnlocked, mountMap } from "./ui/map";
 import {
-  modeAfterClaim,
+  modeAfterClaim, modeAfterVersusExit,
   modeAfterPauseToggle,
   modeIgnoresStartKey,
   mountPause,
@@ -572,16 +572,16 @@ function loadRoomWorld(roomIndex: number): void {
   snapFollowCamera(camera, leaderCam, room.spawn, window.innerWidth, window.innerHeight, resolveWorldBounds(room.bounds));
 }
 
-/** Leaves versus: hides P2, restores the co-op camera/HUD. Match kept. */
+/** EXIT VERSUS lands in the lobby (#125, §7.7): hides P2, restores camera/HUD, resets clock; match kept. Internal callers overwrite mode same-tick. */
 function exitVersus(): void {
   if (!inVersus) return;
   inVersus = false;
   p2Blob.group.visible = false;
   snapFollowCamera(camera, leaderCam, world.def.spawn, window.innerWidth, window.innerHeight, resolveWorldBounds(currentRoom().bounds));
-  hud.setVersusScore("");
-  hud.hideVersusBanner();
-  hud.setVersusToggleLabel(false);
-  clearKeyboardState(keyboard);
+  hud.setVersusScore(""); hud.hideVersusBanner(); hud.setVersusToggleLabel(false);
+  mode = modeAfterVersusExit(mode);
+  if (mode === "lobby") { runTimeSeconds = 0; starsCollected = 0; }
+  settleTransition();
 }
 
 /** Round reset: both bodies/worlds fresh at spawn; match scores kept. */
