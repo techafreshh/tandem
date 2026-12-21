@@ -3,6 +3,7 @@ import { MUTATOR_DEFS } from "../mutators/mutators";
 import {
   modeAfterClaim,
   modeAfterPauseToggle,
+  modeAfterVersusExit,
   modeIgnoresStartKey,
   mutatorToggleLabel,
   mutatorsEntryLabel,
@@ -37,6 +38,22 @@ describe("modeAfterClaim (#98)", () => {
     expect(modeAfterClaim("paused")).toBe("paused");
     expect(modeAfterClaim("results")).toBe("results");
     expect(modeAfterClaim("map")).toBe("map");
+  });
+});
+
+describe("modeAfterVersusExit (#125)", () => {
+  it("room -> lobby: EXIT VERSUS leaves the match for the lobby", () => {
+    expect(modeAfterVersusExit("room")).toBe("lobby");
+  });
+
+  it("lobby -> lobby: exiting versus already in the lobby stays there", () => {
+    expect(modeAfterVersusExit("lobby")).toBe("lobby");
+  });
+
+  it("leaves paused, results, and map unchanged (toggle hidden; each owns its exit)", () => {
+    expect(modeAfterVersusExit("paused")).toBe("paused");
+    expect(modeAfterVersusExit("results")).toBe("results");
+    expect(modeAfterVersusExit("map")).toBe("map");
   });
 });
 
