@@ -51,23 +51,33 @@ describe("claim state machine", () => {
     expect(assignments.soloBoth).toBe(false);
   });
 
-  it("STEER then HOP is ordinary 2P: STEER is P1, HOP is P2", () => {
+  it("STEER then HOP is solo-both: STEER is P1, HOP is P1", () => {
     const assignments = createRoleAssignments();
     claimRole(assignments, "steer");
     claimRole(assignments, "hop");
     expect(assignments.steer).toEqual({ kind: "human", player: 1 });
-    expect(assignments.hop).toEqual({ kind: "human", player: 2 });
-    expect(assignments.soloBoth).toBe(false);
+    expect(assignments.hop).toEqual({ kind: "human", player: 1 });
+    expect(assignments.soloBoth).toBe(true);
   });
 
-  it("both press orders yield identical assignments", () => {
+  it("press order differs: steer-first is P1/P1 solo-both, hop-first is 2P", () => {
     const steerFirst = createRoleAssignments();
     claimRole(steerFirst, "steer");
     claimRole(steerFirst, "hop");
     const hopFirst = createRoleAssignments();
     claimRole(hopFirst, "hop");
     claimRole(hopFirst, "steer");
-    expect(steerFirst).toEqual(hopFirst);
+    expect(steerFirst).toEqual({
+      steer: { kind: "human", player: 1 },
+      hop: { kind: "human", player: 1 },
+      soloBoth: true,
+    });
+    expect(hopFirst).toEqual({
+      steer: { kind: "human", player: 1 },
+      hop: { kind: "human", player: 2 },
+      soloBoth: false,
+    });
+    expect(steerFirst).not.toEqual(hopFirst);
   });
 
   it("HOP then STEER is ordinary 2P, not solo", () => {
@@ -116,9 +126,9 @@ describe("claim state machine", () => {
     claimRole(both, "hop");
     claimRole(both, "hop");
     claimRole(both, "steer");
-    expect(both.hop).toEqual({ kind: "human", player: 2 });
+    expect(both.hop).toEqual({ kind: "human", player: 1 });
     expect(both.steer).toEqual({ kind: "human", player: 1 });
-    expect(both.soloBoth).toBe(false);
+    expect(both.soloBoth).toBe(true);
   });
 });
 
@@ -139,6 +149,23 @@ describe("claimRoleWithBaseline (restart owners)", () => {
     expect(restored.steer).toEqual({ kind: "human", player: 1 });
     expect(restored.hop).toEqual({ kind: "human", player: 2 });
     expect(restored.soloBoth).toBe(false);
+  });
+
+  it("steer then hop via baseline claims bakes P1/P1 solo-both, surviving swap no-ops", () => {
+    const assignments = createRoleAssignments();
+    let baseline = cloneRoleAssignments(assignments);
+    baseline = claimRoleWithBaseline(assignments, "steer", baseline);
+    baseline = claimRoleWithBaseline(assignments, "hop", baseline);
+    expect(baseline.steer).toEqual({ kind: "human", player: 1 });
+    expect(baseline.hop).toEqual({ kind: "human", player: 1 });
+    expect(baseline.soloBoth).toBe(true);
+    swapRoleAssignments(assignments);
+    baseline = claimRoleWithBaseline(assignments, "steer", baseline);
+    baseline = claimRoleWithBaseline(assignments, "hop", baseline);
+    const restored = cloneRoleAssignments(baseline);
+    expect(restored.steer).toEqual({ kind: "human", player: 1 });
+    expect(restored.hop).toEqual({ kind: "human", player: 1 });
+    expect(restored.soloBoth).toBe(true);
   });
 
   it("a genuine claim of an unclaimed role refreshes the baseline", () => {
@@ -172,11 +199,11 @@ describe("compositionFor (issue #13)", () => {
     expect(compositionFor(assignments)).toBe("solo+bot");
   });
 
-  it("STEER then HOP is 2p", () => {
+  it("STEER then HOP is solo-both", () => {
     const assignments = createRoleAssignments();
     claimRole(assignments, "steer");
     claimRole(assignments, "hop");
-    expect(compositionFor(assignments)).toBe("2p");
+    expect(compositionFor(assignments)).toBe("solo-both");
   });
 
   it("HOP then STEER is 2p", () => {
@@ -483,11 +510,9 @@ describe("swapRoleAssignments", () => {
   });
 
   it("solo-both P1/P1 stays soloBoth after swap", () => {
-    const assignments = {
-      steer: { kind: "human" as const, player: 1 as const },
-      hop: { kind: "human" as const, player: 1 as const },
-      soloBoth: true,
-    };
+    const assignments = createRoleAssignments();
+    claimRole(assignments, "steer");
+    claimRole(assignments, "hop");
     swapRoleAssignments(assignments);
     expect(assignments.steer).toEqual({ kind: "human", player: 1 });
     expect(assignments.hop).toEqual({ kind: "human", player: 1 });

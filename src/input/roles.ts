@@ -52,9 +52,11 @@ function recomputeSoloBoth(assignments: RoleAssignments): void {
 
 /**
  * Claims an unclaimed (bot) role for a human. Repeat claims are no-ops.
- * Labels are fixed by role regardless of press order: STEER is always
- * P1 and HOP is always P2, so A then Space reads P1/P2 (2P), exactly
- * like Space then A.
+ * Press order encodes party intent on a shared keyboard: a STEER claim
+ * always assigns P1, while a HOP claim assigns P1 when STEER is already
+ * human P1 (the same person continuing, so A then Space is solo-both
+ * P1/P1) and P2 otherwise (Space then A is 2P, and reclaiming HOP after
+ * a swap that left P2 on STEER is solo-both P2/P2).
  */
 export function claimRole(
   assignments: RoleAssignments,
@@ -66,7 +68,15 @@ export function claimRole(
     return current;
   }
 
-  assignments[role] = { kind: "human", player: role === "steer" ? 1 : 2 };
+  if (role === "steer") {
+    assignments.steer = { kind: "human", player: 1 };
+  } else {
+    const steer = assignments.steer;
+    assignments.hop = {
+      kind: "human",
+      player: steer.kind === "human" && steer.player === 1 ? 1 : 2,
+    };
+  }
   recomputeSoloBoth(assignments);
   return assignments[role];
 }
