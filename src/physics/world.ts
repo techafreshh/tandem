@@ -1,4 +1,4 @@
-import { TUNING, type Rect, type SolidRect } from "../config/tuning";
+import { resolveWorldBounds, TUNING, type Rect, type SolidRect } from "../config/tuning";
 import {
   createRoom1WorldDef,
   type CannonDef,
@@ -418,6 +418,7 @@ export function stepWorld(
     doorRect: world.def.door,
     gravityMultiplier: options.gravityMultiplier,
     slipperyFloor: options.slipperyFloor,
+    worldBounds: resolveWorldBounds(world.def.bounds),
   });
   const diedThisStep = body.deaths > deathsBefore;
   if (diedThisStep) {
@@ -601,6 +602,7 @@ export interface PlatformSnapshot {
 }
 
 export interface WorldSnapshot {
+  bounds: { minX: number; maxX: number };
   name: string;
   time: number;
   respawnX: number;
@@ -685,6 +687,7 @@ export function worldSnapshot(world: WorldState): WorldSnapshot {
       : undefined;
 
   return {
+    bounds: resolveWorldBounds(world.def.bounds),
     name: world.def.name,
     time: world.time,
     respawnX: world.respawn.x,

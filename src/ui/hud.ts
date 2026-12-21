@@ -17,6 +17,11 @@ export function timeText(seconds: number): string {
   return `TIME: ${formatRunTime(seconds)}`;
 }
 
+/** Room par line for the results card and map tiles (#120). */
+export function parText(seconds: number): string {
+  return `PAR: ${formatRunTime(seconds)}`;
+}
+
 export function deathsText(deaths: number): string {
   return `DEATHS: ${deaths}`;
 }

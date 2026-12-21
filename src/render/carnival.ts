@@ -1,6 +1,13 @@
 import * as THREE from "three";
 import { mergeGroupByMaterial } from "./merge";
 
+/**
+ * Width of one decoration pattern; each layer is built twice, offset
+ * by this much, and the update wraps by it so travel never runs bare.
+ * Must cover the widest span (near tents, ~22.2) to avoid overlap.
+ */
+export const PATTERN_WIDTH = 22;
+
 /** Layer drift per unit of blob travel; far layers drift least. */
 export const PARALLAX_FAR = 0.08;
 export const PARALLAX_MID = 0.22;
@@ -149,25 +156,27 @@ export function createCarnivalBackground(): CarnivalBackground {
   farLayer.name = "carnival-far";
   farLayer.position.set(0, 0, -6);
 
-  const sun = new THREE.Mesh(unitCircle, materialFor(CARNIVAL_COLORS.yellow));
-  sun.name = "sun";
-  sun.scale.set(0.9, 0.9, 1);
-  sun.position.set(6.5, 4.4, 0);
-  farLayer.add(sun);
-  for (let i = 0; i < 8; i++) {
-    const ray = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.yellow));
-    const angle = (i / 8) * Math.PI * 2;
-    ray.scale.set(0.12, 0.45, 0.2);
-    ray.position.set(6.5 + Math.cos(angle) * 1.15, 4.4 + Math.sin(angle) * 1.15, 0);
-    ray.rotation.z = angle - Math.PI / 2;
-    farLayer.add(ray);
-  }
-  farLayer.add(makeCloud(-5.5, 4.6, 0, 1.2));
-  farLayer.add(makeCloud(1.5, 5.0, 0, 0.9));
-  for (const tentX of [-9, -3.5, 2, 7.5]) {
-    farLayer.add(
-      makeTent(tentX, -1.2, 3.4, 2.0, CARNIVAL_COLORS.pink, CARNIVAL_COLORS.white, 0),
-    );
+  for (const offset of [0, PATTERN_WIDTH]) {
+    const sun = new THREE.Mesh(unitCircle, materialFor(CARNIVAL_COLORS.yellow));
+    sun.name = "sun";
+    sun.scale.set(0.9, 0.9, 1);
+    sun.position.set(6.5 + offset, 4.4, 0);
+    farLayer.add(sun);
+    for (let i = 0; i < 8; i++) {
+      const ray = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.yellow));
+      const angle = (i / 8) * Math.PI * 2;
+      ray.scale.set(0.12, 0.45, 0.2);
+      ray.position.set(6.5 + offset + Math.cos(angle) * 1.15, 4.4 + Math.sin(angle) * 1.15, 0);
+      ray.rotation.z = angle - Math.PI / 2;
+      farLayer.add(ray);
+    }
+    farLayer.add(makeCloud(-5.5 + offset, 4.6, 0, 1.2));
+    farLayer.add(makeCloud(1.5 + offset, 5.0, 0, 0.9));
+    for (const tentX of [-9, -3.5, 2, 7.5]) {
+      farLayer.add(
+        makeTent(tentX + offset, -1.2, 3.4, 2.0, CARNIVAL_COLORS.pink, CARNIVAL_COLORS.white, 0),
+      );
+    }
   }
   // #18: sun + rays share one material and never move within the
   // layer — merge them (the only direct mesh children of farLayer).
@@ -188,51 +197,58 @@ export function createCarnivalBackground(): CarnivalBackground {
     [5.6, 4.4],
     [7.0, 2.9],
   ];
-  for (const [index, [balloonX, balloonY]] of balloonSpecs.entries()) {
-    const balloonGroup = new THREE.Group();
-    balloonGroup.name = "balloon";
-    balloonGroup.position.set(balloonX, balloonY, 0);
+  let balloonIndex = 0;
+  for (const offset of [0, PATTERN_WIDTH]) {
+    for (const [balloonX, balloonY] of balloonSpecs) {
+      const index = balloonIndex++;
+      const bx = balloonX + offset;
+      const balloonGroup = new THREE.Group();
+      balloonGroup.name = "balloon";
+      balloonGroup.position.set(bx, balloonY, 0);
 
-    const envelope = new THREE.Mesh(
-      unitSphere,
-      materialFor(ACCENT_COLORS[index % ACCENT_COLORS.length]),
-    );
-    envelope.scale.set(0.35, 0.45, 0.35);
-    envelope.position.set(0, 0.3, 0);
-    balloonGroup.add(envelope);
+      const envelope = new THREE.Mesh(
+        unitSphere,
+        materialFor(ACCENT_COLORS[index % ACCENT_COLORS.length]),
+      );
+      envelope.scale.set(0.35, 0.45, 0.35);
+      envelope.position.set(0, 0.3, 0);
+      balloonGroup.add(envelope);
 
-    const knot = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.ink));
-    knot.scale.set(0.1, 0.1, 0.1);
-    knot.position.set(0, -0.18, 0);
-    balloonGroup.add(knot);
+      const knot = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.ink));
+      knot.scale.set(0.1, 0.1, 0.1);
+      knot.position.set(0, -0.18, 0);
+      balloonGroup.add(knot);
 
-    const string = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.ink));
-    string.scale.set(0.025, 0.75, 0.025);
-    string.position.set(0, -0.6, 0);
-    balloonGroup.add(string);
+      const string = new THREE.Mesh(unitBox, materialFor(CARNIVAL_COLORS.ink));
+      string.scale.set(0.025, 0.75, 0.025);
+      string.position.set(0, -0.6, 0);
+      balloonGroup.add(string);
 
-    midLayer.add(balloonGroup);
-    balloons.push({
-      group: balloonGroup,
-      baseX: balloonX,
-      baseY: balloonY,
-      phase: index * 1.37,
-      speed: 0.9 + (index % 3) * 0.25,
-    });
+      midLayer.add(balloonGroup);
+      balloons.push({
+        group: balloonGroup,
+        baseX: bx,
+        baseY: balloonY,
+        phase: index * 1.37,
+        speed: 0.9 + (index % 3) * 0.25,
+      });
+    }
   }
 
-  for (let i = 0; i < 17; i++) {
-    const t = i / 16;
-    const buntX = -8 + t * 16;
-    const sag = Math.sin(t * Math.PI) * 0.55;
-    const bunting = new THREE.Mesh(
-      flagTriangle,
-      materialFor(ACCENT_COLORS[i % ACCENT_COLORS.length]),
-    );
-    bunting.scale.set(1.1, 1.6, 1);
-    bunting.rotation.z = -Math.PI / 2;
-    bunting.position.set(buntX, 4.7 - sag, 0);
-    midLayer.add(bunting);
+  for (const offset of [0, PATTERN_WIDTH]) {
+    for (let i = 0; i < 23; i++) {
+      const t = i / 22;
+      const buntX = -11 + offset + t * PATTERN_WIDTH;
+      const sag = Math.sin(t * Math.PI) * 0.55;
+      const bunting = new THREE.Mesh(
+        flagTriangle,
+        materialFor(ACCENT_COLORS[i % ACCENT_COLORS.length]),
+      );
+      bunting.scale.set(1.1, 1.6, 1);
+      bunting.rotation.z = -Math.PI / 2;
+      bunting.position.set(buntX, 4.7 - sag, 0);
+      midLayer.add(bunting);
+    }
   }
   // #18: bunting flags are static per color (balloon groups are
   // nested and keep animating untouched).
@@ -249,8 +265,10 @@ export function createCarnivalBackground(): CarnivalBackground {
     [4, CARNIVAL_COLORS.pink, CARNIVAL_COLORS.skyLight],
     [9, CARNIVAL_COLORS.yellow, CARNIVAL_COLORS.pink],
   ];
-  for (const [tentX, colorA, colorB] of nearTentSpecs) {
-    nearLayer.add(makeTent(tentX, -1.2, 2.2, 1.3, colorA, colorB, 0));
+  for (const offset of [0, PATTERN_WIDTH]) {
+    for (const [tentX, colorA, colorB] of nearTentSpecs) {
+      nearLayer.add(makeTent(tentX + offset, -1.2, 2.2, 1.3, colorA, colorB, 0));
+    }
   }
 
   const group = new THREE.Group();
@@ -262,12 +280,19 @@ export function createCarnivalBackground(): CarnivalBackground {
 
 export function updateCarnivalBackground(
   bg: CarnivalBackground,
-  blobX: number,
+  cameraX: number,
   elapsed: number,
 ): void {
-  bg.farLayer.position.x = -blobX * PARALLAX_FAR;
-  bg.midLayer.position.x = -blobX * PARALLAX_MID;
-  bg.nearLayer.position.x = -blobX * PARALLAX_NEAR;
+  // Camera-relative wrap: drift at the parallax rate, then wrap by one
+  // pattern width so the duplicated copy always covers the view.
+  const wrap = (factor: number): number => {
+    const traveled = factor * cameraX;
+    const mod = ((traveled % PATTERN_WIDTH) + PATTERN_WIDTH) % PATTERN_WIDTH;
+    return (1 - factor) * cameraX - mod;
+  };
+  bg.farLayer.position.x = wrap(PARALLAX_FAR);
+  bg.midLayer.position.x = wrap(PARALLAX_MID);
+  bg.nearLayer.position.x = wrap(PARALLAX_NEAR);
 
   for (const balloon of bg.balloons) {
     balloon.group.position.set(

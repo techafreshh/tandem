@@ -1,4 +1,4 @@
-import { deathsText, starsText, timeText } from "./hud";
+import { deathsText, parText, starsText, timeText } from "./hud";
 
 /** Comedy rank by death count; every tier keeps the named string. */
 export function rankForRun(deaths: number): string {
@@ -10,6 +10,8 @@ export function rankForRun(deaths: number): string {
 
 export interface ResultsSnapshot {
   timeSeconds: number;
+  /** Room par in seconds, shown as `PAR: m:ss.s` (#120). */
+  parSeconds: number;
   deaths: number;
   stars: number;
   roomNumber: number;
@@ -38,6 +40,7 @@ export function mountResults(
   const titleElement = requiredElement(doc, "results-title");
   const rankElement = requiredElement(doc, "results-rank");
   const timeElement = requiredElement(doc, "results-time");
+  const parElement = requiredElement(doc, "results-par");
   const deathsElement = requiredElement(doc, "results-deaths");
   const starsElement = requiredElement(doc, "results-stars");
   const playAgainButton = requiredElement(doc, "results-restart");
@@ -48,6 +51,7 @@ export function mountResults(
     titleElement.textContent = "";
     rankElement.textContent = "";
     timeElement.textContent = "";
+    parElement.textContent = "";
     deathsElement.textContent = "";
     starsElement.textContent = "";
   };
@@ -60,13 +64,17 @@ export function mountResults(
   }
 
   return {
-    show({ timeSeconds, deaths, stars, roomNumber }: ResultsSnapshot) {
+    show({ timeSeconds, parSeconds, deaths, stars, roomNumber }: ResultsSnapshot) {
       if (!Number.isFinite(roomNumber)) {
         throw new Error("results.show requires a finite roomNumber");
+      }
+      if (!Number.isFinite(parSeconds) || parSeconds < 0) {
+        throw new Error("results.show requires a finite parSeconds >= 0");
       }
       titleElement.textContent = `ROOM ${roomNumber} CLEAR`;
       rankElement.textContent = rankForRun(deaths);
       timeElement.textContent = timeText(timeSeconds);
+      parElement.textContent = parText(parSeconds);
       deathsElement.textContent = deathsText(deaths);
       starsElement.textContent = starsText(stars);
       panel.removeAttribute("hidden");

@@ -430,3 +430,24 @@ describe("world snapshot + door", () => {
     expect(body.clear).toBe(true);
   });
 });
+
+describe("room bounds (#120)", () => {
+  it("legacy Room 1 def snapshots the default [-8, 8] bounds", () => {
+    const { world } = setup();
+    expect(worldSnapshot(world).bounds).toEqual({ minX: -8, maxX: 8 });
+  });
+
+  it("campaign rooms snapshot their wide bounds and clamp the body there", () => {
+    const room = ROOM_DEFS[0];
+    const world = createWorldState(worldDefForRoom(room));
+    const bounds = worldSnapshot(world).bounds;
+    expect(bounds.minX).toBe(-8);
+    expect(bounds.maxX).toBeGreaterThan(16);
+    const body = createBodyState();
+    body.x = bounds.maxX - TUNING.BODY_HALF_W;
+    body.y = 0.45;
+    const east: RoleInput = { axis: 1, jumpHeld: false, jumpPressed: false };
+    for (let i = 0; i < 30; i++) stepWorld(world, body, east, DT);
+    expect(body.x).toBeLessThanOrEqual(bounds.maxX - TUNING.BODY_HALF_W + 1e-9);
+  });
+});

@@ -4,6 +4,7 @@ import {
   SPAWN,
   TUNING,
   type Rect,
+  type WorldBounds,
 } from "../config/tuning";
 
 /**
@@ -79,10 +80,13 @@ export interface WorldDef {
   swapAtX: number[];
   spawn: { x: number; y: number };
   door: Rect;
+  /** Horizontal extents; omitted = legacy [-8, 8] (unit-test fixtures). */
+  bounds?: WorldBounds;
 }
 
 /**
- * Room 1 with the toys course laid over the original gap-and-door run:
+ * Legacy toys fixture (no longer the campaign Room 1, which
+ * `src/rooms/courses.ts` builds): a toys course over the original run:
  * the main ground path stays clear (gap jump, then door), while spikes sit
  * just left of spawn, a candy crumble bridges the gap at ground level, a
  * spring + moving platform float over the right ground, and the checkpoint

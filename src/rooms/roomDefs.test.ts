@@ -55,8 +55,9 @@ describe("ROOM_DEFS data contract (issue #10)", () => {
       expect(Number.isFinite(room.door.minX)).toBe(true);
       expect(room.door.maxX - room.door.minX).toBeCloseTo(1.2, 5);
       expect(room.door.maxY - room.door.minY).toBeCloseTo(2.6, 5);
-      expect(room.door.minX).toBeGreaterThanOrEqual(-8);
-      expect(room.door.maxX).toBeLessThanOrEqual(8);
+      expect(room.bounds?.minX).toBe(-8);
+      expect(room.door.minX).toBeGreaterThanOrEqual(room.bounds!.minX);
+      expect(room.door.maxX).toBeLessThanOrEqual(room.bounds!.maxX);
 
       expect(room.parSeconds).toBeGreaterThanOrEqual(30);
       expect(room.parSeconds).toBeLessThanOrEqual(60);
@@ -107,9 +108,29 @@ describe("ROOM_DEFS data contract (issue #10)", () => {
     }
   });
 
-  it("keeps checkpoints to at most 1 per room, exactly 1 in The gauntlet", () => {
-    for (const room of ROOM_DEFS) expect(room.checkpoints.length).toBeLessThanOrEqual(1);
-    expect(ROOM_DEFS[8].checkpoints).toHaveLength(1);
+  it("gives rooms 1-8 one mid-room checkpoint and The gauntlet/Finale two each", () => {
+    expect(ROOM_DEFS.map((room) => room.checkpoints.length)).toEqual([
+      1, 1, 1, 1, 1, 1, 1, 1, 2, 2,
+    ]);
+  });
+
+  it("keeps every course element inside the room bounds (#120)", () => {
+    for (const room of ROOM_DEFS) {
+      const bounds = room.bounds!;
+      expect(bounds.maxX - bounds.minX, room.name).toBeGreaterThan(16);
+      for (const platform of room.platforms) {
+        expect(platform.rect.minX, `${room.name} ${platform.id}`).toBeGreaterThanOrEqual(bounds.minX);
+        expect(platform.rect.maxX, `${room.name} ${platform.id}`).toBeLessThanOrEqual(bounds.maxX);
+      }
+      for (const spike of room.spikes) {
+        expect(spike.rect.minX, `${room.name} ${spike.id}`).toBeGreaterThanOrEqual(bounds.minX);
+        expect(spike.rect.maxX, `${room.name} ${spike.id}`).toBeLessThanOrEqual(bounds.maxX);
+      }
+      for (const point of [...room.stars, ...room.botWaypoints, ...room.checkpoints.map((c) => c.respawn)]) {
+        expect(point.x, `${room.name} point x`).toBeGreaterThanOrEqual(bounds.minX);
+        expect(point.x, `${room.name} point x`).toBeLessThanOrEqual(bounds.maxX);
+      }
+    }
   });
 
   it("never respawns a body into spikes at any checkpoint (Room 10 regression)", () => {
@@ -164,7 +185,7 @@ describe("ROOM_DEFS data contract (issue #10)", () => {
     // 4 The long jump: one ground gap of at least 4 tiles.
     expect(Math.max(...groundGaps(ROOM_DEFS[3]))).toBeGreaterThanOrEqual(4);
     // 5 Crumbles: at least three crumbling platforms.
-    expect(kinds(4).filter((kind) => kind === "crumbling")).toHaveLength(3);
+    expect(kinds(4).filter((kind) => kind === "crumbling").length).toBeGreaterThanOrEqual(3);
     // 6 Cannon alley: at least two cannons.
     expect(ROOM_DEFS[5].cannons.length).toBeGreaterThanOrEqual(2);
     // 7 SWAP!: a ground-level gap and a spring.
@@ -191,8 +212,8 @@ describe("ROOM_DEFS data contract (issue #10)", () => {
   it("never places a star centre inside a platform or spike rect", () => {
     for (const room of ROOM_DEFS) {
       for (const star of room.stars) {
-        expect(star.x).toBeGreaterThanOrEqual(-8);
-        expect(star.x).toBeLessThanOrEqual(8);
+        expect(star.x).toBeGreaterThanOrEqual(room.bounds!.minX);
+        expect(star.x).toBeLessThanOrEqual(room.bounds!.maxX);
         expect(star.y).toBeGreaterThanOrEqual(0);
         for (const platform of room.platforms) {
           expect(pointInRect(star.x, star.y, platform.rect), `${star.id} in ${platform.id}`).toBe(false);

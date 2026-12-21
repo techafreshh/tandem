@@ -4,7 +4,7 @@ import {
   type AudioSnapshot,
 } from "./audio/audio";
 import { createBotPartner } from "./bot/botPartner";
-import { TUNING } from "./config/tuning";
+import { resolveWorldBounds, TUNING } from "./config/tuning";
 import {
   attachKeyboard,
   clearKeyboardState,
@@ -50,9 +50,9 @@ import {
   createScene,
   disposeGroup,
   fitCamera,
-  snapLeaderCamera,
+  snapLeaderCamera, snapFollowCamera,
   syncRendererSize,
-  updateLeaderCamera,
+  updateLeaderCamera, updateFollowCamera,
   type CameraRenderFields,
 } from "./render/scene";
 import { createToysVisual, updateToysVisual, type ToysVisual } from "./render/toys";
@@ -192,7 +192,7 @@ declare global {
         roomIndex: number;
         roomNumber: number;
         roomName: string;
-        parSeconds: number;
+        parSeconds: number; roomBounds: { minX: number; maxX: number };
         botWaypoints: { x: number; y: number }[];
         swapAtX: number[];
         swapTriggers: number[];
@@ -572,6 +572,7 @@ function loadRoomWorld(roomIndex: number): void {
   scene.add(doorGroup);
   // #102: correct synchronously after a room load, before the next frame.
   applyCameraTilt(camera, room.cameraTiltDegrees);
+  snapFollowCamera(camera, leaderCam, room.spawn, window.innerWidth, window.innerHeight, resolveWorldBounds(room.bounds));
 }
 
 /** Leaves versus: hides P2, restores the co-op camera/HUD. Match kept. */
@@ -579,9 +580,7 @@ function exitVersus(): void {
   if (!inVersus) return;
   inVersus = false;
   p2Blob.group.visible = false;
-  leaderCam.x = 0;
-  fitCamera(camera, window.innerWidth, window.innerHeight);
-  camera.position.set(0, TUNING.VIEW_CENTER_Y, 10);
+  snapFollowCamera(camera, leaderCam, world.def.spawn, window.innerWidth, window.innerHeight, resolveWorldBounds(currentRoom().bounds));
   hud.setVersusScore("");
   hud.hideVersusBanner();
   hud.setVersusToggleLabel(false);
@@ -594,9 +593,9 @@ function resetVersusRound(snapCamera: boolean): void {
   const campaignStars = saveStore.get().stars;
   clearCollectedStarIds(versusMatch);
   resetWorldState(world, state);
-  resetBodyForRestart(state, versusHeadStartSpawn(world.def.spawn, 1, campaignStars));
+  resetBodyForRestart(state, versusHeadStartSpawn(world.def.spawn, 1, campaignStars, resolveWorldBounds(currentRoom().bounds)));
   resetWorldState(p2World, p2State);
-  resetBodyForRestart(p2State, versusHeadStartSpawn(p2World.def.spawn, 2, campaignStars));
+  resetBodyForRestart(p2State, versusHeadStartSpawn(p2World.def.spawn, 2, campaignStars, resolveWorldBounds(currentRoom().bounds)));
   lastP1Input = { axis: 0, jumpHeld: false, jumpPressed: false };
   lastP2Input = { axis: 0, jumpHeld: false, jumpPressed: false };
   lastSteerInput = { ...lastP1Input };
@@ -624,7 +623,7 @@ function resetVersusRound(snapCamera: boolean): void {
       state,
       p2State,
       window.innerWidth,
-      window.innerHeight,
+      window.innerHeight, resolveWorldBounds(currentRoom().bounds),
     );
   }
   syncScreens(mode, { soloBoth: assignments.soloBoth });
@@ -727,7 +726,7 @@ function stepVersusTick(dt: number): void {
   syncVersusCrumbles(world, p2World);
   starsCollected = world.counters.starPickups;
 
-  const wrap = bubbleWrapFor(state, p2State);
+  const wrap = bubbleWrapFor(state, p2State, undefined, resolveWorldBounds(currentRoom().bounds));
   if (wrap) {
     applyBubbleWrap(wrap.player === 1 ? state : p2State, wrap);
     recordBubbleWrap(versusMatch, wrap);
@@ -1094,7 +1093,7 @@ window.__tandem = {
     roomIndex: currentRoomIndex,
     roomNumber: currentRoomIndex + 1,
     roomName: currentRoom().name,
-    parSeconds: currentRoom().parSeconds,
+    parSeconds: currentRoom().parSeconds, roomBounds: resolveWorldBounds(currentRoom().bounds),
     botWaypoints: currentRoom().botWaypoints.map((point) => ({ ...point })),
     swapAtX: [...currentRoom().swapAtX],
     swapTriggers: [...currentRoom().swapAtX],
@@ -1430,16 +1429,17 @@ function animate(now: number): void {
       p2State,
       inRoom ? frameSeconds : 0,
       window.innerWidth,
-      window.innerHeight,
+      window.innerHeight, resolveWorldBounds(currentRoom().bounds),
     );
   }
+  if (!inVersus) updateFollowCamera(camera, leaderCam, state, inRoom ? frameSeconds : 0, window.innerWidth, window.innerHeight, resolveWorldBounds(currentRoom().bounds));
   updateToysVisual(
     toys,
     world,
     inRoom ? frameSeconds : 0,
     inVersus ? p2World : undefined,
   );
-  updateCarnivalBackground(carnival, inVersus ? leaderCam.x : state.x, elapsed);
+  updateCarnivalBackground(carnival, camera.position.x, elapsed);
 
   if (inRoom && !inVersus && state.clear) {
     mode = "results";
@@ -1451,7 +1451,7 @@ function animate(now: number): void {
     });
     syncPauseMutators();
     results.show({
-      timeSeconds: runTimeSeconds,
+      timeSeconds: runTimeSeconds, parSeconds: currentRoom().parSeconds,
       deaths: state.deaths,
       stars: starsCollected,
       roomNumber: currentRoomIndex + 1,

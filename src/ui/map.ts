@@ -1,6 +1,6 @@
 import { CAMPAIGN_ROOMS, type CampaignRoomDef } from "../rooms/roomDefs";
 import type { SaveV1 } from "../save/save";
-import { formatRunTime } from "./hud";
+import { formatRunTime, parText } from "./hud";
 import type { GameMode } from "./pause";
 
 export interface MapTile {
@@ -9,6 +9,8 @@ export interface MapTile {
   name: string;
   stars: number;
   bestTime: number | null;
+  /** Room par in seconds, shown on the tile (#120). */
+  parSeconds: number;
   locked: boolean;
 }
 
@@ -70,6 +72,7 @@ export function buildMapTiles(
     name: room.name,
     stars: clampStars(save?.stars?.[room.index]),
     bestTime: validBestTime(save?.bestTimes?.[room.index]),
+    parSeconds: room.parSeconds,
     locked: !isRoomUnlocked(save, room.index),
   }));
 }
@@ -85,7 +88,7 @@ export function formatBestTime(bestTime: number | null | undefined): string {
 }
 
 export function tileAriaLabel(tile: MapTile): string {
-  const base = `Room ${tile.roomNumber}: ${tile.name}, ${tile.stars} of 3 stars, best time ${formatBestTime(tile.bestTime)}`;
+  const base = `Room ${tile.roomNumber}: ${tile.name}, ${tile.stars} of 3 stars, best time ${formatBestTime(tile.bestTime)}, par ${formatRunTime(tile.parSeconds)}`;
   return tile.locked ? `${base}, locked` : base;
 }
 
@@ -138,6 +141,7 @@ export function mountMap(
           textSpan(doc, "map-tile-name", tile.name),
           textSpan(doc, "map-tile-stars", starGlyphs(tile.stars)),
           textSpan(doc, "map-tile-time", formatBestTime(tile.bestTime)),
+          textSpan(doc, "map-tile-par", parText(tile.parSeconds)),
         ];
         if (tile.locked) {
           parts.push(textSpan(doc, "map-tile-lock", "🔒 LOCKED"));

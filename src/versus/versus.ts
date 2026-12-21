@@ -1,4 +1,4 @@
-import { TUNING } from "../config/tuning";
+import { resolveWorldBounds, TUNING, type WorldBounds } from "../config/tuning";
 import type { BodyState } from "../physics/body";
 import {
   resetCrumbles,
@@ -213,6 +213,7 @@ export function bubbleWrapFor(
   p1: BodyPosition,
   p2: BodyPosition,
   viewWidth: number = TUNING.VERSUS_VIEW_WIDTH,
+  bounds: WorldBounds = resolveWorldBounds(),
 ): BubbleWrapEvent | null {
   const leader = leaderPlayer(p1.x, p2.x);
   const leaderBody = leader === 1 ? p1 : p2;
@@ -221,9 +222,10 @@ export function bubbleWrapFor(
   const gap = leaderBody.x - trailerBody.x;
   if (gap <= TUNING.VERSUS_BUBBLE_WRAP_SCREENS * viewWidth) return null;
   const rawToX = leaderBody.x - viewWidth / 2 + 1;
+  const b = resolveWorldBounds(bounds);
   const toX = Math.min(
-    Math.max(rawToX, -8 + TUNING.BODY_HALF_W),
-    8 - TUNING.BODY_HALF_W,
+    Math.max(rawToX, b.minX + TUNING.BODY_HALF_W),
+    b.maxX - TUNING.BODY_HALF_W,
   );
   return {
     type: "bubble-wrap",
@@ -252,6 +254,7 @@ export function versusHeadStartSpawn(
   spawn: BodyPosition,
   player: VersusPlayer,
   campaignStars: readonly number[],
+  bounds: WorldBounds = resolveWorldBounds(),
 ): BodyPosition {
   const total = campaignStars.reduce(
     (sum, stars) => sum + (Number.isFinite(stars) && stars > 0 ? stars : 0),
@@ -259,9 +262,10 @@ export function versusHeadStartSpawn(
   );
   const offset =
     player === 1 && total > 0 ? TUNING.VERSUS_HEAD_START_TILES : 0;
+  const b = resolveWorldBounds(bounds);
   const x = Math.min(
-    Math.max(spawn.x + offset, -8 + TUNING.BODY_HALF_W),
-    8 - TUNING.BODY_HALF_W,
+    Math.max(spawn.x + offset, b.minX + TUNING.BODY_HALF_W),
+    b.maxX - TUNING.BODY_HALF_W,
   );
   return { x, y: spawn.y };
 }

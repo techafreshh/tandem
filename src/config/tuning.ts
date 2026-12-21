@@ -1,3 +1,21 @@
+/** Horizontal world extents a room lives inside (camera + body clamp). */
+export interface WorldBounds {
+  minX: number;
+  maxX: number;
+}
+
+export const DEFAULT_WORLD_BOUNDS: WorldBounds = { minX: -8, maxX: 8 };
+
+/** Fills missing/invalid bound fields with the legacy [-8, 8] frame. */
+export function resolveWorldBounds(bounds?: Partial<WorldBounds> | null): WorldBounds {
+  const minX = bounds?.minX;
+  const maxX = bounds?.maxX;
+  return {
+    minX: typeof minX === "number" && Number.isFinite(minX) ? minX : DEFAULT_WORLD_BOUNDS.minX,
+    maxX: typeof maxX === "number" && Number.isFinite(maxX) ? maxX : DEFAULT_WORLD_BOUNDS.maxX,
+  };
+}
+
 export interface Rect {
   minX: number;
   maxX: number;

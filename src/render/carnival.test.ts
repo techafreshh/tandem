@@ -8,6 +8,7 @@ import {
   PARALLAX_FAR,
   PARALLAX_MID,
   PARALLAX_NEAR,
+  PATTERN_WIDTH,
 } from "./carnival";
 
 describe("procedural carnival palette", () => {
@@ -70,20 +71,36 @@ describe("shared accent cycle", () => {
 });
 
 describe("parallax layers", () => {
-  it("shift far, mid and near layers at increasing rates", () => {
+  // Camera-relative wrap (#120): each layer drifts at its parallax
+  // rate behind the camera, wrapped by one pattern width so the
+  // duplicated copy covers the view at any camera position.
+  const wrapX = (factor: number, cameraX: number): number => {
+    const traveled = factor * cameraX;
+    const mod = ((traveled % PATTERN_WIDTH) + PATTERN_WIDTH) % PATTERN_WIDTH;
+    return (1 - factor) * cameraX - mod;
+  };
+
+  it("shifts far, mid and near layers at increasing rates", () => {
     const bg = createCarnivalBackground();
     updateCarnivalBackground(bg, 5, 0);
-    expect(bg.farLayer.position.x).toBeCloseTo(-5 * PARALLAX_FAR);
-    expect(bg.midLayer.position.x).toBeCloseTo(-5 * PARALLAX_MID);
-    expect(bg.nearLayer.position.x).toBeCloseTo(-5 * PARALLAX_NEAR);
-    expect(Math.abs(bg.farLayer.position.x)).toBeLessThan(
-      Math.abs(bg.midLayer.position.x),
-    );
-    expect(Math.abs(bg.midLayer.position.x)).toBeLessThan(
-      Math.abs(bg.nearLayer.position.x),
-    );
+    expect(bg.farLayer.position.x).toBeCloseTo(wrapX(PARALLAX_FAR, 5));
+    expect(bg.midLayer.position.x).toBeCloseTo(wrapX(PARALLAX_MID, 5));
+    expect(bg.nearLayer.position.x).toBeCloseTo(wrapX(PARALLAX_NEAR, 5));
+    // Greater parallax factor = more lag behind the camera.
+    expect(bg.farLayer.position.x).toBeGreaterThan(bg.midLayer.position.x);
+    expect(bg.midLayer.position.x).toBeGreaterThan(bg.nearLayer.position.x);
     expect(bg.farLayer.position.z).toBeLessThan(bg.midLayer.position.z);
     expect(bg.midLayer.position.z).toBeLessThan(bg.nearLayer.position.z);
+  });
+
+  it("wraps by one pattern width at distant camera positions", () => {
+    const bg = createCarnivalBackground();
+    for (const cameraX of [0, 50, 200, -30]) {
+      updateCarnivalBackground(bg, cameraX, 0);
+      expect(bg.farLayer.position.x).toBeCloseTo(wrapX(PARALLAX_FAR, cameraX));
+      expect(bg.midLayer.position.x).toBeCloseTo(wrapX(PARALLAX_MID, cameraX));
+      expect(bg.nearLayer.position.x).toBeCloseTo(wrapX(PARALLAX_NEAR, cameraX));
+    }
   });
 });
 

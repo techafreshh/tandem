@@ -66,7 +66,8 @@ describe("STEER bot partner", () => {
 
   it("corrects west when placed east of the final waypoint", () => {
     const { world, body } = room1Setup();
-    body.x = 7.4;
+    const finalWaypoint = room1.botWaypoints[room1.botWaypoints.length - 1];
+    body.x = finalWaypoint.x + 1;
     body.y = 0.45;
     body.grounded = true;
     const steer = createBotPartner("steer");
