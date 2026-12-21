@@ -580,6 +580,65 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     }
   });
 
+  it("keeps the lobby legible at narrow width (#123)", () => {
+    const mediaStart = indexHtml.indexOf("@media (max-width: 600px)");
+    expect(mediaStart, "index.html missing narrow-width media block").toBeGreaterThan(-1);
+    const mediaBlock = indexHtml.slice(
+      mediaStart,
+      indexHtml.indexOf("@media (max-height: 720px)"),
+    );
+    expect(mediaBlock.length).toBeGreaterThan(0);
+    for (const fragment of [
+      "#title",
+      "top: 12px",
+      "font-size: 36px",
+      "#audio-controls",
+      "top: 60px",
+      "#audio-volume",
+      "width: 64px",
+      "#press-to-play",
+      "top: 121px",
+      "font-size: 20px",
+      "#map-open",
+      "top: 153px",
+      "width: min(300px, calc(100vw - 32px))",
+      "box-sizing: border-box",
+      "padding: 8px 16px",
+      "#versus-toggle",
+      "top: 206px",
+      ".cabinet-steer-wrap",
+      ".cabinet-hop-wrap",
+      "left: 50%",
+      "right: auto",
+      "transform: translateX(-50%)",
+      "width: min(320px, calc(100vw - 32px))",
+      "padding: 10px 12px",
+      "top: 259px",
+      "top: 349px",
+      "#solo-both",
+      "top: 439px",
+      "#hud-versus",
+      "top: 122px",
+    ]) {
+      expect(mediaBlock, `narrow-width media block missing: ${fragment}`).toContain(fragment);
+    }
+    const layoutSection = sliceBetween(
+      design,
+      "## UI layout and screens",
+      "## Motion",
+    );
+    const normalized = layoutSection.replace(/\s+/g, " ");
+    for (const fragment of [
+      "At viewport widths up to `600px` the lobby restacks into non-overlapping vertical bands",
+      "the audio controls move below it (`top: 60px`, volume slider `64px` wide)",
+      "center-stack at `min(320px, calc(100vw - 32px))` wide",
+      "map/versus buttons widen to `min(300px, calc(100vw - 32px))` so they stay on one line",
+      "(#123)",
+    ]) {
+      expect(normalized, `layout section missing: ${fragment}`).toContain(fragment);
+    }
+  });
+
   it("pins the banner pop motion against index.html", () => {
     expect(indexHtml).toMatch(
       /#swap-banner\.swap-banner-show\s*\{[^}]*animation:\s*swap-pop\s+0\.45s\s+ease-out\s+both/,

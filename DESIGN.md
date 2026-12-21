@@ -256,7 +256,15 @@ From the `<style>` block and body of `index.html`, and
   panels are capped at `max-height: calc(100vh - 32px)` with
   `overflow-y: auto`, and at viewport heights up to `720px` the pause panel
   compacts (`16px 20px` padding, `28px` title, `6px` button margin/padding,
-  `16px` buttons) so Quit to map stays on-screen (#122).
+  `16px` buttons) so Quit to map stays on-screen (#122). At viewport
+  widths up to `600px` the lobby restacks into non-overlapping vertical
+  bands (#123): the title compacts (`top: 12px`, `36px`), the audio
+  controls move below it (`top: 60px`, volume slider `64px` wide),
+  press-to-play/map/versus bands follow, and the lobby cabinets
+  center-stack at `min(320px, calc(100vw - 32px))` wide (`top: 259px`
+  steer, `top: 349px` hop), with `#solo-both` at `top: 439px`; the
+  map/versus buttons widen to `min(300px, calc(100vw - 32px))` so they
+  stay on one line.
 - **Key positions:** title top `24px`; cabinets top `150px`, `20px` from
   their screen edge; press-to-play top `96px`; HUD role labels bottom
   `44px` at the left/right edges; hint bottom `16px` centered; HUD stats
