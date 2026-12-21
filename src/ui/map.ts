@@ -16,7 +16,7 @@ export interface MapTile {
 
 export interface MapCallbacks {
   onStartRoom: (roomIndex: number) => void;
-  onOpenMap: () => void;
+  onToggleMap: () => void;
 }
 
 export interface CampaignMap {
@@ -116,8 +116,9 @@ export function mountMap(
 
   openButton.addEventListener("click", () => {
     // A hidden button must not discard a run via a stale/programmatic click (#38).
+    // The button toggles: main decides open (lobby) vs close to lobby (map) by mode (#124).
     if (openButton.hasAttribute("hidden")) return;
-    callbacks.onOpenMap();
+    callbacks.onToggleMap();
   });
 
   let open = false;

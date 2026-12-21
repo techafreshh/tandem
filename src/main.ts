@@ -420,7 +420,7 @@ const pause = mountPause({
     else resetRun();
   },
   onQuit: () => openMap(),
-  onMutatorToggle: (id) => handleMutatorToggle(id),
+  onMutatorToggle: (id) => { applyMutatorToggle(id); },
 });
 const results = mountResults({
   onPlayAgain: () => {
@@ -473,7 +473,7 @@ let lastHopInput: RoleInput = { ...IDLE_INPUT };
 
 const campaignMap = mountMap({
   onStartRoom: (roomIndex) => startRoom(roomIndex),
-  onOpenMap: () => openMap(),
+  onToggleMap: () => (mode === "map" ? closeMapToLobby() : openMap()),
 });
 
 const syncScreens = mountScreens({ map: campaignMap });
@@ -496,10 +496,7 @@ function applyMutatorToggle(idInput: MutatorId | string): MutatorSettings {
   return { ...activeMutators };
 }
 
-function applyMutatorSet(
-  idInput: MutatorId | string,
-  enabled: boolean,
-): MutatorSettings {
+function applyMutatorSet(idInput: MutatorId | string, enabled: boolean): MutatorSettings {
   if (saveStore.get().unlocks.mutators !== true) return { ...activeMutators };
   const id = resolveMutatorId(idInput);
   if (id === null) return { ...activeMutators };
@@ -508,17 +505,17 @@ function applyMutatorSet(
   return { ...activeMutators };
 }
 
-function handleMutatorToggle(id: MutatorId): void {
-  applyMutatorToggle(id);
+function settleTransition(): void {
+  clearKeyboardState(keyboard);
+  accumulator = 0;
+  syncScreens(mode, { soloBoth: assignments.soloBoth });
 }
 
 function closePause(): void {
   if (mode !== "paused") return;
   mode = "room";
-  accumulator = 0;
-  clearKeyboardState(keyboard);
   pause.setOpen(false);
-  syncScreens(mode, { soloBoth: assignments.soloBoth });
+  settleTransition();
 }
 
 function handlePauseToggle(): void {
@@ -526,28 +523,28 @@ function handlePauseToggle(): void {
   if (next === mode) return;
   if (next === "paused") {
     mode = "paused";
-    clearKeyboardState(keyboard);
-    accumulator = 0;
-    // Re-sync at open so a campaign finished this session unlocks the
-    // mutators immediately, without a reload.
+    // Re-sync at open so a finished campaign unlocks mutators immediately.
     syncPauseMutators();
     pause.setOpen(true);
-    syncScreens(mode, { soloBoth: assignments.soloBoth });
-  } else {
-    closePause();
-  }
+    settleTransition();
+  } else if (mode === "map") closeMapToLobby(); else closePause();
+}
+
+function closeMapToLobby(): void {
+  if (mode !== "map") return;
+  mode = "lobby";
+  campaignMap.hide();
+  settleTransition();
 }
 
 function openMap(): void {
   exitVersus();
   mode = "map";
-  clearKeyboardState(keyboard);
-  accumulator = 0;
   pause.setOpen(false);
   hud.hideSwapBanner();
   results.hide();
   campaignMap.show(saveStore.get());
-  syncScreens(mode, { soloBoth: assignments.soloBoth });
+  settleTransition();
 }
 
 function currentRoom(): RoomDef {
