@@ -80,6 +80,78 @@ describe("shared accent cycle", () => {
   });
 });
 
+describe("pattern seam", () => {
+  it("keeps near tents disjoint across the pattern seam", () => {
+    const bg = createCarnivalBackground();
+    const tents = bg.nearLayer.children.filter(
+      (child) => child.name === "tent",
+    );
+    expect(tents).toHaveLength(10);
+    const spans = tents
+      .map((tent) => {
+        // Forced update: merged meshes pin their matrix (merge.ts).
+        tent.updateWorldMatrix(true, true);
+        const box = new THREE.Box3().setFromObject(tent);
+        return {
+          minX: box.min.x,
+          maxX: box.max.x,
+          centerX: (box.min.x + box.max.x) / 2,
+        };
+      })
+      .sort((a, b) => a.minX - b.minX);
+    for (let i = 1; i < spans.length; i++) {
+      expect(
+        spans[i].minX,
+        `tent ${i} clears tent ${i - 1}`,
+      ).toBeGreaterThan(spans[i - 1].maxX);
+      expect(spans[i].centerX - spans[i - 1].centerX).toBeCloseTo(
+        PATTERN_WIDTH / 5,
+        6,
+      );
+    }
+    const perCopy = spans.length / 2;
+    for (let i = 0; i < perCopy; i++) {
+      expect(spans[i + perCopy].centerX - spans[i].centerX).toBeCloseTo(
+        PATTERN_WIDTH,
+        6,
+      );
+    }
+  });
+
+  it("places exactly one bunting flag at each tile across the seam", () => {
+    const bg = createCarnivalBackground();
+    const centroids: { x: number; y: number }[] = [];
+    for (const child of bg.midLayer.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const geometry = child.geometry;
+      const position = geometry.getAttribute("position");
+      const indices: number[] = [];
+      if (geometry.index) {
+        for (let i = 0; i < geometry.index.count; i++) {
+          indices.push(geometry.index.getX(i));
+        }
+      } else {
+        for (let i = 0; i < position.count; i++) indices.push(i);
+      }
+      for (let t = 0; t + 2 < indices.length; t += 3) {
+        const [a, b, c] = indices.slice(t, t + 3);
+        centroids.push({
+          x: (position.getX(a) + position.getX(b) + position.getX(c)) / 3,
+          y: (position.getY(a) + position.getY(b) + position.getY(c)) / 3,
+        });
+      }
+    }
+    expect(centroids).toHaveLength(44);
+    const keys = centroids.map((c) => `${c.x.toFixed(3)},${c.y.toFixed(3)}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    const xs = [...new Set(centroids.map((c) => c.x))].sort((a, b) => a - b);
+    expect(xs).toHaveLength(44);
+    for (let i = 1; i < xs.length; i++) {
+      expect(xs[i] - xs[i - 1]).toBeCloseTo(1, 6);
+    }
+  });
+});
+
 describe("parallax layers", () => {
   // Camera-anchored wrap (#120): each layer lags the camera by its
   // parallax rate, wrapped into [0, PATTERN_WIDTH), so the duplicated

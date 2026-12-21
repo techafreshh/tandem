@@ -4,7 +4,9 @@ import { mergeGroupByMaterial } from "./merge";
 /**
  * Width of one decoration pattern; each layer is built twice, offset
  * by this much, and the update wraps by it so travel never runs bare.
- * Must cover the widest span (near tents, ~22.2) to avoid overlap.
+ * Content is laid out evenly within one period — near tents at
+ * PATTERN_WIDTH / 5 intervals and bunting as a half-open [-11, 11)
+ * run — so duplicated copies neither overlap nor duplicate at the seam.
  */
 export const PATTERN_WIDTH = 22;
 
@@ -236,7 +238,8 @@ export function createCarnivalBackground(): CarnivalBackground {
   }
 
   for (const offset of [0, PATTERN_WIDTH]) {
-    for (let i = 0; i < 23; i++) {
+    // Half-open: the flag at the seam is owned by the next copy's i=0.
+    for (let i = 0; i < 22; i++) {
       const t = i / 22;
       const buntX = -11 + offset + t * PATTERN_WIDTH;
       const sag = Math.sin(t * Math.PI) * 0.55;
@@ -258,12 +261,13 @@ export function createCarnivalBackground(): CarnivalBackground {
   const nearLayer = new THREE.Group();
   nearLayer.name = "carnival-near";
   nearLayer.position.set(0, 0, -2.5);
+  // Spaced PATTERN_WIDTH / 5 apart, so the seam gap matches the rest.
   const nearTentSpecs: [number, number, number][] = [
     [-11, CARNIVAL_COLORS.sky, CARNIVAL_COLORS.white],
-    [-6.5, CARNIVAL_COLORS.lime, CARNIVAL_COLORS.cream],
-    [-1, CARNIVAL_COLORS.purple, CARNIVAL_COLORS.white],
-    [4, CARNIVAL_COLORS.pink, CARNIVAL_COLORS.skyLight],
-    [9, CARNIVAL_COLORS.yellow, CARNIVAL_COLORS.pink],
+    [-6.6, CARNIVAL_COLORS.lime, CARNIVAL_COLORS.cream],
+    [-2.2, CARNIVAL_COLORS.purple, CARNIVAL_COLORS.white],
+    [2.2, CARNIVAL_COLORS.pink, CARNIVAL_COLORS.skyLight],
+    [6.6, CARNIVAL_COLORS.yellow, CARNIVAL_COLORS.pink],
   ];
   for (const offset of [0, PATTERN_WIDTH]) {
     for (const [tentX, colorA, colorB] of nearTentSpecs) {
