@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { TUNING, type Rect } from "../config/tuning";
+import { resolveWorldBounds, TUNING, type Rect, type WorldBounds } from "../config/tuning";
 import { createWorldState, type WorldState } from "../physics/world";
 import { createBlob, type BlobVisual } from "./blob";
 import { createCarnivalBackground, type CarnivalBackground } from "./carnival";
@@ -134,14 +134,32 @@ export function leaderCameraTargetX(
   p1x: number,
   p2x: number,
   viewWidth: number = TUNING.VERSUS_VIEW_WIDTH,
+  bounds: WorldBounds = resolveWorldBounds(),
 ): number {
   const midpoint = (p1x + p2x) / 2;
   const leader = Math.max(p1x, p2x);
   const biased = midpoint + (leader - midpoint) * 0.5;
-  const lo = -8 + viewWidth / 2;
-  const hi = 8 - viewWidth / 2;
-  if (lo > hi) return 0;
+  const b = resolveWorldBounds(bounds);
+  const lo = b.minX + viewWidth / 2;
+  const hi = b.maxX - viewWidth / 2;
+  if (lo > hi) return (b.minX + b.maxX) / 2;
   return Math.min(Math.max(biased, lo), hi);
+}
+
+/**
+ * Co-op follow target: the view's left edge sits 2 tiles west of the
+ * body, clamped so the view never leaves the room bounds.
+ */
+export function coopCameraTargetX(
+  bodyX: number,
+  viewWidth: number = TUNING.VIEW_WIDTH,
+  bounds: WorldBounds = resolveWorldBounds(),
+): number {
+  const b = resolveWorldBounds(bounds);
+  const lo = b.minX + viewWidth / 2;
+  const hi = b.maxX - viewWidth / 2;
+  if (lo > hi) return (b.minX + b.maxX) / 2;
+  return Math.min(Math.max(bodyX - 2 + viewWidth / 2, lo), hi);
 }
 
 /**
@@ -156,11 +174,55 @@ export function updateLeaderCamera(
   dt: number,
   width: number,
   height: number,
+  bounds: WorldBounds = resolveWorldBounds(),
 ): number {
-  const target = leaderCameraTargetX(p1.x, p2.x);
+  const target = leaderCameraTargetX(p1.x, p2.x, TUNING.VERSUS_VIEW_WIDTH, bounds);
   const step = dt > 0 ? 1 - Math.exp(-dt * TUNING.VERSUS_CAMERA_SMOOTHING) : 0;
   state.x += (target - state.x) * step;
   fitCamera(camera, width, height, TUNING.VERSUS_VIEW_WIDTH);
+  camera.position.set(state.x, TUNING.VIEW_CENTER_Y, 10);
+  return state.x;
+}
+
+/**
+ * Smooths the co-op camera after the body; snaps instantly when the
+ * body is outside the current view (death/checkpoint respawns, restarts).
+ */
+export function updateFollowCamera(
+  camera: THREE.OrthographicCamera,
+  state: LeaderCameraState,
+  body: { x: number },
+  dt: number,
+  width: number,
+  height: number,
+  bounds: WorldBounds = resolveWorldBounds(),
+  viewWidth: number = TUNING.VIEW_WIDTH,
+): number {
+  const target = coopCameraTargetX(body.x, viewWidth, bounds);
+  const offscreen = body.x < state.x - viewWidth / 2 || body.x > state.x + viewWidth / 2;
+  if (offscreen || !(dt > 0)) {
+    state.x = target;
+  } else {
+    const step = 1 - Math.exp(-dt * TUNING.VERSUS_CAMERA_SMOOTHING);
+    state.x += (target - state.x) * step;
+  }
+  fitCamera(camera, width, height, viewWidth);
+  camera.position.set(state.x, TUNING.VIEW_CENTER_Y, 10);
+  return state.x;
+}
+
+/** Snaps the co-op follow camera straight to its target (room loads). */
+export function snapFollowCamera(
+  camera: THREE.OrthographicCamera,
+  state: LeaderCameraState,
+  body: { x: number },
+  width: number,
+  height: number,
+  bounds: WorldBounds = resolveWorldBounds(),
+  viewWidth: number = TUNING.VIEW_WIDTH,
+): number {
+  state.x = coopCameraTargetX(body.x, viewWidth, bounds);
+  fitCamera(camera, width, height, viewWidth);
   camera.position.set(state.x, TUNING.VIEW_CENTER_Y, 10);
   return state.x;
 }
@@ -188,8 +250,9 @@ export function snapLeaderCamera(
   p2: { x: number },
   width: number,
   height: number,
+  bounds: WorldBounds = resolveWorldBounds(),
 ): number {
-  state.x = leaderCameraTargetX(p1.x, p2.x);
+  state.x = leaderCameraTargetX(p1.x, p2.x, TUNING.VERSUS_VIEW_WIDTH, bounds);
   fitCamera(camera, width, height, TUNING.VERSUS_VIEW_WIDTH);
   camera.position.set(state.x, TUNING.VIEW_CENTER_Y, 10);
   return state.x;

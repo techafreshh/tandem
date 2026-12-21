@@ -463,3 +463,24 @@ describe("versus campaign head start (#101)", () => {
     expect(p2.respawnX).toBe(-6);
   });
 });
+
+describe("wide-room bounds (#120)", () => {
+  const longBounds = { minX: -8, maxX: 100 };
+
+  it("bubble wrap lands inside custom bounds, not the legacy band", () => {
+    const wrap = bubbleWrapFor({ x: 95, y: 1 }, { x: 0, y: 1 }, 8, longBounds)!;
+    expect(wrap).not.toBeNull();
+    expect(wrap.toX).toBeCloseTo(92);
+    const legacy = bubbleWrapFor({ x: 95, y: 1 }, { x: 0, y: 1 }, 8)!;
+    expect(legacy!.toX).toBeCloseTo(8 - TUNING.BODY_HALF_W);
+  });
+
+  it("head-start spawn clamps to custom bounds", () => {
+    expect(
+      versusHeadStartSpawn({ x: 99.9, y: 0.45 }, 1, [1], longBounds).x,
+    ).toBeCloseTo(100 - TUNING.BODY_HALF_W);
+    expect(
+      versusHeadStartSpawn({ x: -6, y: 0.45 }, 1, [1], longBounds),
+    ).toEqual({ x: -5, y: 0.45 });
+  });
+});

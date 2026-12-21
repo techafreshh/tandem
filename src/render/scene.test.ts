@@ -9,8 +9,11 @@ import {
   disposeGroup,
   fitCamera,
   isSoftwareWebGLRenderer,
+  coopCameraTargetX,
   leaderCameraTargetX,
+  snapFollowCamera,
   snapLeaderCamera,
+  updateFollowCamera,
   updateLeaderCamera,
 } from "./scene";
 
@@ -84,6 +87,43 @@ describe("leader camera (#15)", () => {
     expect(state.x).toBeCloseTo(-4);
     expect(camera.position.x).toBeCloseTo(-4);
     expect(camera.right - camera.left).toBeCloseTo(TUNING.VERSUS_VIEW_WIDTH);
+  });
+});
+
+describe("co-op follow camera (#120)", () => {
+  const longBounds = { minX: -8, maxX: 100 };
+
+  it("targets two tiles west of the body, clamped inside the bounds", () => {
+    expect(coopCameraTargetX(-6)).toBeCloseTo(0);
+    expect(coopCameraTargetX(-6, 16, longBounds)).toBeCloseTo(0);
+    expect(coopCameraTargetX(20, 16, longBounds)).toBeCloseTo(26);
+    expect(coopCameraTargetX(99, 16, longBounds)).toBeCloseTo(92);
+  });
+
+  it("leader target clamps to custom bounds instead of the legacy band", () => {
+    expect(leaderCameraTargetX(99, 99, 8, longBounds)).toBeCloseTo(96);
+    expect(leaderCameraTargetX(-8, -8, 8, longBounds)).toBeCloseTo(-4);
+  });
+
+  it("updateFollowCamera snaps when the body leaves the view, else smooths", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    const state = createLeaderCameraState(0);
+    updateFollowCamera(camera, state, { x: 20 }, 1 / 60, 1280, 720, longBounds);
+    expect(state.x).toBeCloseTo(26);
+    expect(camera.position.x).toBeCloseTo(26);
+    expect(camera.right - camera.left).toBeCloseTo(16);
+    const before = state.x;
+    updateFollowCamera(camera, state, { x: 21 }, 1 / 60, 1280, 720, longBounds);
+    expect(state.x).toBeGreaterThan(before);
+    expect(state.x).toBeLessThan(27);
+  });
+
+  it("snapFollowCamera jumps straight to the clamped target", () => {
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    const state = createLeaderCameraState(50);
+    snapFollowCamera(camera, state, { x: -6 }, 800, 600, longBounds);
+    expect(state.x).toBeCloseTo(0);
+    expect(camera.position.x).toBeCloseTo(0);
   });
 });
 

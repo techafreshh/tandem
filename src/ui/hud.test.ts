@@ -4,6 +4,7 @@ import {
   formatRunTime,
   matchResultText,
   mountHud,
+  parText,
   roundWinText,
   starsText,
   timeText,
@@ -27,6 +28,9 @@ describe("formatRunTime", () => {
 describe("HUD text helpers", () => {
   it("formats the labelled strings the HUD shows", () => {
     expect(timeText(0)).toBe("TIME: 0:00.0");
+    expect(parText(0)).toBe("PAR: 0:00.0");
+    expect(parText(45)).toBe("PAR: 0:45.0");
+    expect(parText(65.25)).toBe("PAR: 1:05.2");
     expect(deathsText(0)).toBe("DEATHS: 0");
     expect(deathsText(2)).toBe("DEATHS: 2");
     expect(starsText(0)).toBe("STARS: 0/3");

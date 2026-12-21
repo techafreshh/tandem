@@ -5,9 +5,7 @@ import {
   CARNIVAL_COLORS,
   createCarnivalBackground,
   updateCarnivalBackground,
-  PARALLAX_FAR,
-  PARALLAX_MID,
-  PARALLAX_NEAR,
+  PATTERN_WIDTH,
 } from "./carnival";
 
 describe("procedural carnival palette", () => {
@@ -41,18 +39,31 @@ describe("shared accent cycle", () => {
     ]);
   });
 
-  it("colors each balloon envelope from the cycle by index", () => {
+  it("colors each balloon envelope from the cycle by its index within one pattern copy", () => {
     const bg = createCarnivalBackground();
-    for (const [index, balloon] of bg.balloons.entries()) {
+    // The layer is built twice (two pattern copies) and wraps by one
+    // period, so copies must be identical: index resets per copy.
+    const perCopy = bg.balloons.length / 2;
+    const envelopeColor = (balloonIndex: number): number => {
+      const balloon = bg.balloons[balloonIndex];
       const envelope = balloon.group.children.find(
         (child): child is THREE.Mesh =>
           child instanceof THREE.Mesh &&
           child.geometry instanceof THREE.SphereGeometry,
       );
-      if (!envelope) throw new Error(`balloon ${index} envelope missing`);
-      const material = envelope.material as THREE.MeshBasicMaterial;
-      expect(material.color.getHex()).toBe(
-        ACCENT_COLORS[index % ACCENT_COLORS.length],
+      if (!envelope) throw new Error(`balloon ${balloonIndex} envelope missing`);
+      return (envelope.material as THREE.MeshBasicMaterial).color.getHex();
+    };
+    for (const [index, balloon] of bg.balloons.entries()) {
+      expect(envelopeColor(index)).toBe(
+        ACCENT_COLORS[index % perCopy % ACCENT_COLORS.length],
+      );
+      const twin = bg.balloons[index % perCopy];
+      expect(balloon.phase).toBe(twin.phase);
+      expect(balloon.speed).toBe(twin.speed);
+      expect(balloon.baseY).toBe(twin.baseY);
+      expect(balloon.baseX - twin.baseX).toBe(
+        Math.floor(index / perCopy) * PATTERN_WIDTH,
       );
     }
   });
@@ -70,20 +81,59 @@ describe("shared accent cycle", () => {
 });
 
 describe("parallax layers", () => {
-  it("shift far, mid and near layers at increasing rates", () => {
+  // Camera-anchored wrap (#120): each layer lags the camera by its
+  // parallax rate, wrapped into [0, PATTERN_WIDTH), so the duplicated
+  // copy always covers the 16-wide view at any camera position.
+  // Asserted as coverage of the built span, not as the formula itself.
+  const VIEW_HALF_WIDTH = 8;
+  const layerSpanX = (layer: THREE.Group): { minX: number; maxX: number } => {
+    // Forced update: merged meshes pin their matrix (merge.ts), so
+    // Box3's non-forced updateWorldMatrix leaves them stale.
+    layer.updateWorldMatrix(true, true);
+    const box = new THREE.Box3().setFromObject(layer);
+    return { minX: box.min.x, maxX: box.max.x };
+  };
+
+  it("shifts far, mid and near layers at increasing rates", () => {
     const bg = createCarnivalBackground();
-    updateCarnivalBackground(bg, 5, 0);
-    expect(bg.farLayer.position.x).toBeCloseTo(-5 * PARALLAX_FAR);
-    expect(bg.midLayer.position.x).toBeCloseTo(-5 * PARALLAX_MID);
-    expect(bg.nearLayer.position.x).toBeCloseTo(-5 * PARALLAX_NEAR);
-    expect(Math.abs(bg.farLayer.position.x)).toBeLessThan(
-      Math.abs(bg.midLayer.position.x),
-    );
-    expect(Math.abs(bg.midLayer.position.x)).toBeLessThan(
-      Math.abs(bg.nearLayer.position.x),
-    );
+    const cameraX = 5;
+    updateCarnivalBackground(bg, cameraX, 0);
+    const farLag = cameraX - bg.farLayer.position.x;
+    const midLag = cameraX - bg.midLayer.position.x;
+    const nearLag = cameraX - bg.nearLayer.position.x;
+    // Greater parallax factor = more lag behind the camera, and the
+    // lag stays inside one pattern period (the anchored wrap).
+    expect(farLag).toBeGreaterThanOrEqual(0);
+    expect(farLag).toBeLessThan(midLag);
+    expect(midLag).toBeLessThan(nearLag);
+    expect(nearLag).toBeLessThan(PATTERN_WIDTH);
     expect(bg.farLayer.position.z).toBeLessThan(bg.midLayer.position.z);
     expect(bg.midLayer.position.z).toBeLessThan(bg.nearLayer.position.z);
+  });
+
+  it("keeps every layer covering the view at distant camera positions", () => {
+    const bg = createCarnivalBackground();
+    const layers: [string, THREE.Group][] = [
+      ["far", bg.farLayer],
+      ["mid", bg.midLayer],
+      ["near", bg.nearLayer],
+    ];
+    // 48.5 / 99.5 / 273 put near / mid / far lag just below one
+    // period — the worst case for the layer's east edge.
+    for (const cameraX of [0, 50, 80, 150, 200, 240, 48.5, 99.5, 273]) {
+      updateCarnivalBackground(bg, cameraX, 0);
+      for (const [name, layer] of layers) {
+        const span = layerSpanX(layer);
+        expect(
+          span.minX,
+          `${name} layer left edge at cameraX=${cameraX}`,
+        ).toBeLessThanOrEqual(cameraX - VIEW_HALF_WIDTH);
+        expect(
+          span.maxX,
+          `${name} layer right edge at cameraX=${cameraX}`,
+        ).toBeGreaterThanOrEqual(cameraX + VIEW_HALF_WIDTH);
+      }
+    }
   });
 });
 

@@ -2,9 +2,11 @@ import {
   DOOR_RECT,
   PLATFORMS,
   SPAWN,
+  resolveWorldBounds,
   TUNING,
   type Rect,
   type SolidRect,
+  type WorldBounds,
 } from "../config/tuning";
 
 /** Per-step input consumed by the body (PRD §10): steering + jump edges/level. */
@@ -51,6 +53,8 @@ export interface StepBodyOptions {
   gravityMultiplier?: number;
   /** Party mutator (#16): grounded vx eases toward its target (floor only). */
   slipperyFloor?: boolean;
+  /** Room horizontal extents for the body clamp; defaults to [-8, 8]. */
+  worldBounds?: WorldBounds;
 }
 
 export function createBodyState(): BodyState {
@@ -234,9 +238,10 @@ export function stepBody(
           : rect.maxX + TUNING.BODY_HALF_W;
     }
   }
+  const bounds = resolveWorldBounds(options.worldBounds);
   state.x = Math.min(
-    Math.max(state.x, -8 + TUNING.BODY_HALF_W),
-    8 - TUNING.BODY_HALF_W,
+    Math.max(state.x, bounds.minX + TUNING.BODY_HALF_W),
+    bounds.maxX - TUNING.BODY_HALF_W,
   );
 
   // Y axis: integrate, then land on top or bump head underneath.

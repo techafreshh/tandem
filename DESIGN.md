@@ -122,7 +122,7 @@ Type scale (all from `index.html`; weight/size):
 | Panel stats (`.panel-stat`) | 20px / 800 | `line-height: 1.5` |
 | Buttons / `.hud` | 18px / 800 | `.panel button`, `#map-open`, `#versus-toggle`, `.hud` |
 | Hint | 16px / 600 | Bottom-center control reminder |
-| Map tile name / time / lock | 16px / 800, 15px / 700, 13px / 900 | |
+| Map tile name / time / par / lock | 16px / 800, 15px / 700, 15px / 700, 13px / 900 | Tiles show best time and `PAR: m:ss.s` (#120) |
 | Cabinet hint | 14px / 700 at 0.75 opacity | Secondary to the status line |
 | Audio controls | 14px / 800 | |
 | Verify output | monospace 13px | `#verify-output`, pre-wrapped |
@@ -174,6 +174,14 @@ From `createScene`/`fitCamera`/`applyCameraTilt` in
 - **Camera:** orthographic, framing `16` tiles across co-op
   (`TUNING.VIEW_WIDTH`) and `8` tiles in versus (`TUNING.VERSUS_VIEW_WIDTH`);
   height follows the viewport aspect around `TUNING.VIEW_CENTER_Y`.
+  Rooms are long eastward courses (#120): spawn at `x = -6`, door at
+  the far east, each room carrying its own horizontal `bounds`
+  (`minX -8` to just past the door). The co-op camera follows the
+  body (view's left edge 2 tiles west of the body, clamped inside
+  the room bounds — `coopCameraTargetX`/`updateFollowCamera` in
+  `src/render/scene.ts`); the versus leader camera clamps to the
+  same bounds. The results card and map tiles show the room's
+  `PAR: m:ss.s` alongside the run time.
 - **Camera tilt (render-only, #102):** `applyCameraTilt(camera,
   tiltDegrees)` in `src/render/scene.ts` rolls the orthographic camera
   about its Z axis (`camera.rotation.z = degToRad(tiltDegrees)`,
@@ -188,8 +196,11 @@ From `createScene`/`fitCamera`/`applyCameraTilt` in
   level Room 2. Tilt changes nothing in physics or layout.
 - **Background:** scene background is cream `#FFF3D6`
   (`0xfff3d6` in `scene.ts`), matching the page background.
-- **Parallax layers** drift against blob travel at `0.08` (far), `0.22`
-  (mid), and `0.45` (near), at depths `z = -6`, `z = -4`, `z = -2.5`:
+- **Parallax layers** drift against camera travel at `0.08` (far), `0.22`
+  (mid), and `0.45` (near), at depths `z = -6`, `z = -4`, `z = -2.5`.
+  Each layer is built twice across `PATTERN_WIDTH` (`22`) tiles and
+  wrapped camera-relatively, so the carnival repeats seamlessly
+  along the long rooms:
   - *Far:* yellow sun with rays, white clouds, large pink/white striped tents.
   - *Mid:* balloon clusters and a sagging bunting garland, both on the
     accent cycle.

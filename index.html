@@ -331,6 +331,7 @@
       .map-tile .map-tile-name,
       .map-tile .map-tile-stars,
       .map-tile .map-tile-time,
+      .map-tile .map-tile-par,
       .map-tile .map-tile-lock {
         display: block;
         text-align: center;
@@ -348,6 +349,10 @@
         letter-spacing: 0.08em;
       }
       .map-tile-time {
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .map-tile-par {
         font-size: 15px;
         font-weight: 700;
       }
@@ -452,6 +457,7 @@
       <div id="results-title" class="panel-title"></div>
       <div id="results-rank"></div>
       <div id="results-time" class="panel-stat"></div>
+      <div id="results-par" class="panel-stat"></div>
       <div id="results-deaths" class="panel-stat"></div>
       <div id="results-stars" class="panel-stat"></div>
       <button type="button" id="results-restart">Play again</button>

@@ -86,6 +86,19 @@ describe("script generation provenance", () => {
   });
 });
 
+describe("30-60s campaign length (#120)", () => {
+  it.each(ROOM_DEFS.map((room, index) => [index + 1, room] as const))(
+    "Room %i bot clear lands inside the 30-60s band",
+    (_roomNumber, room) => {
+      const script = recordScript(room);
+      expect(script.clear, room.name).toBe(true);
+      const seconds = script.steps / 60;
+      expect(seconds, room.name).toBeGreaterThanOrEqual(30);
+      expect(seconds, room.name).toBeLessThanOrEqual(60);
+    },
+  );
+});
+
 describe("swap replay", () => {
   it.each([6, 8, 9])(
     "Room %i replay exchanges script frames and clears after the swaps",

@@ -255,7 +255,7 @@ describe("DESIGN.md visual source of truth (#103)", () => {
       "| Solo / results rank / versus HUD | 24px / 900 | `#solo-both`, `#results-rank`, `#hud-versus` |",
       "| Map tile number | 22px / 900 | |",
       "| Hint | 16px / 600 | Bottom-center control reminder |",
-      "| Map tile name / time / lock | 16px / 800, 15px / 700, 13px / 900 | |",
+      "| Map tile name / time / par / lock | 16px / 800, 15px / 700, 15px / 700, 13px / 900 | Tiles show best time and `PAR: m:ss.s` (#120) |",
       "| Cabinet hint | 14px / 700 at 0.75 opacity | Secondary to the status line |",
       "| Audio controls | 14px / 800 | |",
       "| Verify output | monospace 13px | `#verify-output`, pre-wrapped |",

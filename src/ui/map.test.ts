@@ -103,6 +103,22 @@ describe("isRoomUnlocked / buildMapTiles", () => {
     expect(formatBestTime(tiles[0].bestTime)).toBe("0:42.0");
   });
 
+  it("tiles carry the room par from the room data (#120)", () => {
+    const tiles = buildMapTiles(createFreshSave());
+    expect(tiles.map((tile) => tile.parSeconds)).toEqual(
+      CAMPAIGN_ROOMS.map((room) => room.parSeconds),
+    );
+    for (const tile of tiles) {
+      expect(tile.parSeconds).toBeGreaterThanOrEqual(30);
+      expect(tile.parSeconds).toBeLessThanOrEqual(60);
+    }
+    expect(tileAriaLabel(tiles[0])).toContain("par 0:45.0");
+    expect(tileAriaLabel(tiles[4])).toContain("locked");
+    expect(tileAriaLabel(tiles[4])).toContain(
+      `par ${formatBestTime(tiles[4].parSeconds)}`,
+    );
+  });
+
   it("aria labels mention locked only on locked tiles", () => {
     const save = createFreshSave();
     save.bestTimes[0] = 42;
@@ -158,6 +174,8 @@ describe("isMapOpenVisible (#38, #98)", () => {
 class FakeElement {
   textContent = "";
   className = "";
+  dataset: Record<string, string> = {};
+  type = "";
   attributes = new Map<string, string>();
   listeners = new Map<string, Array<() => void>>();
   focused = false;
@@ -265,6 +283,22 @@ describe("mountMap open-button visibility (#38)", () => {
     map.setOpenButtonVisible(true);
     button.dispatch("click");
     expect(onOpenMap).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("mountMap par on tiles (#120)", () => {
+  it("renders a PAR span after the best-time span on every tile", () => {
+    const { doc, elements } = makeFakeDoc();
+    const map = mountMap({ onStartRoom: vi.fn(), onOpenMap: vi.fn() }, doc);
+    map.show(createFreshSave());
+    const tilesContainer = elements.get("campaign-map-tiles")!;
+    expect(tilesContainer.children.size).toBe(10);
+    const first = [...tilesContainer.children][0];
+    const parSpan = [...first.children].find(
+      (child) => child.className === "map-tile-par",
+    );
+    expect(parSpan?.textContent).toBe("PAR: 0:45.0");
+    expect(first.attributes.get("aria-label")).toContain("par 0:45.0");
   });
 });
 
