@@ -252,7 +252,11 @@ From the `<style>` block and body of `index.html`, and
   | `map` | hidden | hidden | hidden | shown |
 
 - **Sizes:** panels `320px` wide; the campaign map widens its panel to
-  `min(780px, 94vw)` with a 5-column tile grid; lobby cabinets `220px`.
+  `min(780px, 94vw)` with a 5-column tile grid; lobby cabinets `220px`;
+  panels are capped at `max-height: calc(100vh - 32px)` with
+  `overflow-y: auto`, and at viewport heights up to `720px` the pause panel
+  compacts (`16px 20px` padding, `28px` title, `6px` button margin/padding,
+  `16px` buttons) so Quit to map stays on-screen (#122).
 - **Key positions:** title top `24px`; cabinets top `150px`, `20px` from
   their screen edge; press-to-play top `96px`; HUD role labels bottom
   `44px` at the left/right edges; hint bottom `16px` centered; HUD stats
