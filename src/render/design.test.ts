@@ -543,6 +543,43 @@ describe("DESIGN.md visual source of truth (#103)", () => {
     expect(indexHtml.match(/pointer-events:\s*auto/g)).toHaveLength(4);
   });
 
+  it("keeps the pause panel on-screen at short viewport heights (#122)", () => {
+    expect(indexHtml).toMatch(
+      /\.panel\s*\{[^}]*max-height:\s*calc\(100vh - 32px\)[^}]*overflow-y:\s*auto/,
+    );
+    const mediaStart = indexHtml.indexOf("@media (max-height: 720px)");
+    expect(mediaStart, "index.html missing short-viewport media block").toBeGreaterThan(-1);
+    const mediaBlock = indexHtml.slice(mediaStart, indexHtml.indexOf("</style>"));
+    for (const fragment of [
+      "#pause-menu",
+      "padding: 16px 20px",
+      "#pause-menu .panel-title",
+      "font-size: 28px",
+      "margin-bottom: 10px",
+      "#pause-menu button",
+      "margin-top: 6px",
+      "padding: 6px 12px",
+      "font-size: 16px",
+      "line-height: 1.3",
+    ]) {
+      expect(mediaBlock, `pause media block missing: ${fragment}`).toContain(fragment);
+    }
+    const layoutSection = sliceBetween(
+      design,
+      "## UI layout and screens",
+      "## Motion",
+    );
+    const normalized = layoutSection.replace(/\s+/g, " ");
+    for (const fragment of [
+      "panels are capped at `max-height: calc(100vh - 32px)` with `overflow-y: auto`",
+      "at viewport heights up to `720px` the pause panel compacts",
+      "`16px 20px` padding, `28px` title, `6px` button margin/padding, `16px` buttons",
+      "(#122)",
+    ]) {
+      expect(normalized, `layout section missing: ${fragment}`).toContain(fragment);
+    }
+  });
+
   it("pins the banner pop motion against index.html", () => {
     expect(indexHtml).toMatch(
       /#swap-banner\.swap-banner-show\s*\{[^}]*animation:\s*swap-pop\s+0\.45s\s+ease-out\s+both/,
