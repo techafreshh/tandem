@@ -245,13 +245,13 @@ function makeFakeDoc() {
 describe("mountMap open-button visibility (#38)", () => {
   it("mount leaves the button without hidden (visible in the lobby)", () => {
     const { doc, elements } = makeFakeDoc();
-    mountMap({ onStartRoom: vi.fn(), onOpenMap: vi.fn() }, doc);
+    mountMap({ onStartRoom: vi.fn(), onToggleMap: vi.fn() }, doc);
     expect(elements.get("map-open")?.hasAttribute("hidden")).toBe(false);
   });
 
   it("setOpenButtonVisible(false) hides and blurs a focused button", () => {
     const { doc, elements, setActiveElement } = makeFakeDoc();
-    const map = mountMap({ onStartRoom: vi.fn(), onOpenMap: vi.fn() }, doc);
+    const map = mountMap({ onStartRoom: vi.fn(), onToggleMap: vi.fn() }, doc);
     const button = elements.get("map-open")!;
     button.focus();
     setActiveElement(button);
@@ -263,7 +263,7 @@ describe("mountMap open-button visibility (#38)", () => {
 
   it("setOpenButtonVisible(true) removes hidden and does not focus", () => {
     const { doc, elements } = makeFakeDoc();
-    const map = mountMap({ onStartRoom: vi.fn(), onOpenMap: vi.fn() }, doc);
+    const map = mountMap({ onStartRoom: vi.fn(), onToggleMap: vi.fn() }, doc);
     const button = elements.get("map-open")!;
     map.setOpenButtonVisible(false);
     expect(button.hasAttribute("hidden")).toBe(true);
@@ -272,24 +272,26 @@ describe("mountMap open-button visibility (#38)", () => {
     expect(button.focused).toBe(false);
   });
 
-  it("a click while hidden never opens the map; while visible it does once", () => {
+  it("a click while hidden never toggles; each visible click toggles once (#124)", () => {
     const { doc, elements } = makeFakeDoc();
-    const onOpenMap = vi.fn();
-    const map = mountMap({ onStartRoom: vi.fn(), onOpenMap }, doc);
+    const onToggleMap = vi.fn();
+    const map = mountMap({ onStartRoom: vi.fn(), onToggleMap }, doc);
     const button = elements.get("map-open")!;
     map.setOpenButtonVisible(false);
     button.dispatch("click");
-    expect(onOpenMap).not.toHaveBeenCalled();
+    expect(onToggleMap).not.toHaveBeenCalled();
     map.setOpenButtonVisible(true);
     button.dispatch("click");
-    expect(onOpenMap).toHaveBeenCalledTimes(1);
+    expect(onToggleMap).toHaveBeenCalledTimes(1);
+    button.dispatch("click");
+    expect(onToggleMap).toHaveBeenCalledTimes(2);
   });
 });
 
 describe("mountMap par on tiles (#120)", () => {
   it("renders a PAR span after the best-time span on every tile", () => {
     const { doc, elements } = makeFakeDoc();
-    const map = mountMap({ onStartRoom: vi.fn(), onOpenMap: vi.fn() }, doc);
+    const map = mountMap({ onStartRoom: vi.fn(), onToggleMap: vi.fn() }, doc);
     map.show(createFreshSave());
     const tilesContainer = elements.get("campaign-map-tiles")!;
     expect(tilesContainer.children.size).toBe(10);

@@ -8,7 +8,7 @@ import {
 
 export type GameMode = "lobby" | "room" | "paused" | "results" | "map";
 
-/** Esc/P cycles room <-> paused; lobby, results and map are left alone. */
+/** Esc/P cycles room <-> paused; lobby and results untouched; map -> lobby (#124). */
 export function modeAfterPauseToggle(mode: GameMode): GameMode {
   switch (mode) {
     case "room":
@@ -20,7 +20,7 @@ export function modeAfterPauseToggle(mode: GameMode): GameMode {
     case "results":
       return "results";
     case "map":
-      return "map";
+      return "lobby";
   }
 }
 

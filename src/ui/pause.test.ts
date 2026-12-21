@@ -18,8 +18,8 @@ describe("modeAfterPauseToggle", () => {
     expect(modeAfterPauseToggle("results")).toBe("results");
   });
 
-  it("leaves map unchanged", () => {
-    expect(modeAfterPauseToggle("map")).toBe("map");
+  it("map -> lobby (#124): Esc/P returns to the lobby", () => {
+    expect(modeAfterPauseToggle("map")).toBe("lobby");
   });
 
   it("leaves the lobby unchanged so Esc/P cannot start an unclaimed run (#98)", () => {

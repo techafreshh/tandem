@@ -505,7 +505,7 @@ describe("DESIGN.md visual source of truth (#103)", () => {
       "audio controls top-right `16px`",
       "panels centered",
       "only `.panel`, `#map-open`, `#versus-toggle`, and `#audio-controls` re-enable pointers",
-      "interactive chrome (audio controls, map-open, versus toggle) `5`, campaign map `6`, versus HUD `7`, banners `8`, verify output `9`",
+      "interactive chrome (audio controls, versus toggle) `5`, campaign map `6`, map-open and versus HUD `7`, banners `8`, verify output `9`",
     ]) {
       expect(normalized, `layout section missing: ${fragment}`).toContain(fragment);
     }
@@ -528,7 +528,7 @@ describe("DESIGN.md visual source of truth (#103)", () => {
       ["#audio-controls position", /#audio-controls\s*\{[^}]*top:\s*16px[^}]*right:\s*16px/],
       [".panel centered", /\.panel\s*\{[^}]*top:\s*50%[^}]*left:\s*50%[^}]*transform:\s*translate\(-50%,\s*-50%\)/],
       ["#audio-controls z-index", /#audio-controls\s*\{[^}]*z-index:\s*5/],
-      ["#map-open z-index", /#map-open\s*\{[^}]*z-index:\s*5/],
+      ["#map-open z-index", /#map-open\s*\{[^}]*z-index:\s*7/],
       ["#versus-toggle z-index", /#versus-toggle\s*\{[^}]*z-index:\s*5/],
       ["#campaign-map z-index", /#campaign-map\s*\{[^}]*z-index:\s*6/],
       ["#hud-versus z-index", /#hud-versus\s*\{[^}]*z-index:\s*7/],

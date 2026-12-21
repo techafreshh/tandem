@@ -269,9 +269,9 @@ From the `<style>` block and body of `index.html`, and
   their screen edge; press-to-play top `96px`; HUD role labels bottom
   `44px` at the left/right edges; hint bottom `16px` centered; HUD stats
   top-left `16px`; audio controls top-right `16px`; panels centered.
-- **Z-index scale:** interactive chrome (audio controls, map-open,
-  versus toggle) `5`, campaign map `6`, versus HUD `7`, banners `8`,
-  verify output `9`.
+- **Z-index scale:** interactive chrome (audio controls,
+  versus toggle) `5`, campaign map `6`, map-open and versus HUD `7`,
+  banners `8`, verify output `9`.
 - **States:** disabled buttons at `0.45` opacity. Locked campaign-map
   tiles render at that same effective `0.45` opacity / `default` cursor
   via `.panel button:disabled`, because locked tiles are disabled
